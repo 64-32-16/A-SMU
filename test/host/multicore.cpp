@@ -44,6 +44,16 @@ int main() {
     acquisition.RunOnce();FakePicoTime::Now()+=period;acquisition.RunOnce();
     assert(acquisition.Read(sample));
 
+    // Several commands coalesced into one mailbox update remain distinct.
+    request.trigger.mode=TriggerMode::Manual;request.trigger.armed=true;++request.trigger.generation;
+    acquisition.Configure(true,request,settings);acquisition.RunOnce();assert(!acquisition.Read(sample));
+    for(unsigned n=1;n<=3;++n) {request.trigger.issued=n;acquisition.Configure(true,request,settings);}
+    for(unsigned n=0;n<3;++n) {acquisition.RunOnce();FakePicoTime::Now()+=period;}
+    count=0;while(acquisition.Read(sample)) ++count;assert(count==3);
+    acquisition.RunOnce();assert(!acquisition.Read(sample));
+    request.trigger.mode=TriggerMode::Auto;++request.trigger.generation;
+    acquisition.Configure(true,request,settings);acquisition.RunOnce();
+
     // Real concurrent producer/consumer, including reconfiguration while a
     // producer calculation may be in flight. Only worker advances the clock.
     std::atomic<bool> stop(false);

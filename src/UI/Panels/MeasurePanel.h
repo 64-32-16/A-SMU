@@ -25,6 +25,7 @@ public:
     Button& GetFunctionButton();
 
     virtual void Draw() override;
+    void TouchEnd(int16_t x, int16_t y) override;
     void UpdateLayout();
 
 private:
@@ -52,6 +53,7 @@ private:
     Label _rangeLabel;
     Label _rangeValueLabel;
     Button _rangeButton;
+    Button _triggerButton;
     Button _functionButton;
 };
 

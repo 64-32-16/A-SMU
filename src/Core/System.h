@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "Buffer.h"
+#include "SettingsPersistence.h"
 #include "GraphSettings.h"
 #include "Histogram.h"
 #include "MeasurementSettings.h"
@@ -87,6 +88,14 @@ public:
     SystemClass& operator=(const SystemClass&)=delete;
 
     void Reset();
+    // Call after Reset during startup, before enabling an acquisition backend.
+    bool BeginPersistentSettings(SettingsStorage& storage) {return _settingsPersistence.Begin(*this,storage);}
+    bool ServicePersistentSettings(uint32_t now) {return _settingsPersistence.Service(*this,now);}
+    // Live adjustment transaction: change domain values now, persist on release.
+    void BeginSettingsEdit() {_settingsPersistence.BeginEdit();}
+    void EndSettingsEdit() {_settingsPersistence.EndEdit();}
+    SettingsPersistence::Status GetSettingsStorageStatus() const {return _settingsPersistence.GetStatus();}
+    bool HasPendingSettings() const {return _settingsPersistence.IsPending();}
     const UserInterfaceSettings& GetUserInterfaceSettings() const {return _uiSettings;}
     void SetKeyClick(bool enabled) {_uiSettings.keyClick=enabled;}
     bool SetBacklightPercent(unsigned percent);
@@ -100,6 +109,13 @@ public:
     Hardware::AcquisitionStats GetAcquisitionStats() const {return _acquisitionStats;}
     void ExecuteAt(uint32_t now);
     void ExecuteAtTime(uint32_t nowMs, uint32_t nowUs);
+    const TriggerSettings& GetTriggerSettings() const {return _triggerSettings;}
+    bool SetTriggerMode(TriggerMode mode);
+    bool SetTriggerIntervalUs(uint32_t interval);
+    bool IsTriggerAvailable() const {return _backend!=nullptr;}
+    bool StartTrigger();
+    void StopTrigger();
+    bool TriggerMeasurement();
     uint8_t GetNplcProfile() const {return _nplcProfile;}
     bool SetNplcProfile(uint8_t index);
     const Hardware::Measurement& GetMeasurement() const { return _measurement; }
@@ -150,6 +166,14 @@ public:
     OcpSetting GetOcpSetting() const;
     void SetOcpSetting(OcpSetting setting);
 
+    const SweepSettings& GetSweepSettings() const {return _sweepSettings;}
+    const SweepProgress& GetSweepProgress() const {return _sweepProgress;}
+    bool IsSweepRunning() const {return _sweepProgress.state==SweepState::Running;}
+    bool HasSweepHistory() const {return _sweepHistory;}
+    bool SetSweepSettings(const SweepSettings& settings);
+    bool StartSweep();
+    void AbortSweep();
+    const char* GetAcquisitionStatusText() const;
     bool GetSweepEnabled() const;
     void SetSweepEnabled(bool enabled);
 
@@ -214,6 +238,7 @@ public:
     BufferClass Buffer;
 
 private:
+    friend class SettingsCodec;
     void ApplyResolvedResistanceRange(ResistanceRange range);
     ResistanceRange ResolveAutoResistanceRange() const;
     void AutoAdjustVoltageRangeForValue(float value);
@@ -225,6 +250,7 @@ private:
     Hardware::Request MakeHardwareRequest() const;
 
 private:
+    SettingsPersistence _settingsPersistence;
     UserInterfaceSettings _uiSettings;
     uint32_t _lastUserActivityMs=0;
     bool _backlightDimmed=false;
@@ -240,7 +266,12 @@ private:
     OutputOffState _outputOffState;
     OvpSetting _ovpSetting;
     OcpSetting _ocpSetting;
-    bool _sweepEnabled;
+    SweepSettings _sweepSettings;
+    SweepProgress _sweepProgress;
+    Hardware::SweepController _pollingSweep;
+    float _sweepVoltageRange=5,_sweepCurrentRange=0.1f;
+    uint32_t _sweepCommandId=0,_manualCompleted=0;
+    bool _acquisitionIdle=false,_sweepHistory=false;
 
     bool _measureAutoUnit;
     bool _outputOn;
@@ -250,7 +281,8 @@ private:
     float _voltageLimitValue;
     float _currentSourceValue;
     float _currentLimitValue;
-    uint32_t _lastSimulationUs;
+    TriggerSettings _triggerSettings;
+    TriggerController _trigger;
     uint8_t _nplcProfile=MeasurementTiming::Default;
     Hardware::SimulationSettings _simulationSettings;
     Hardware::SimulationBackend _simulator;

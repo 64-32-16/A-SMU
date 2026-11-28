@@ -12,7 +12,7 @@ void Text(int x,int y,const char* text,uint32_t color=Theme::ToolbarText,int fon
 }
 SystemSettingsPage::SystemSettingsPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h) {
     SetShowBackground(false);SetShowBorder(false);SetShowTitle(false);SetVisible(false);
-    const char* labels[]={"BACK","HOME","ON","","","-","+","Done"};
+    const char* labels[]={"MENU","HOME","ON","","","-","+","Done"};
     for(unsigned i=0;i<8;++i) {
         auto& b=_buttons[i];b.SetText(labels[i]);b.SetFont(28);
         b.SetBackgroundColor(Theme::MainButtonBackground);b.SetTextColor(Theme::MainButtonText);AddChild(&b);
@@ -22,7 +22,7 @@ SystemSettingsPage::SystemSettingsPage(int16_t x,int16_t y,int16_t w,int16_t h):
     _dateTime.SetDisabledBackgroundColor(0x303030);_dateTime.SetDisabledTextColor(0x909090);
     AddChild(&_dateTime);Layout();
 }
-void SystemSettingsPage::Open() {Panel::TouchEnd(-1,-1);_number.Close();_sliderOpen=_dragging=false;SetVisible(true);Layout();}
+void SystemSettingsPage::Open() {EndSliderEdit();Panel::TouchEnd(-1,-1);_number.Close();_sliderOpen=_dragging=false;SetVisible(true);Layout();}
 void SystemSettingsPage::Layout() {
     for(unsigned i=0;i<8;++i) _buttons[i].SetVisible(!_number.IsVisible() && (i<5?!_sliderOpen:_sliderOpen));
     MenuPageStyle::Navigation(_buttons[0],_buttons[1]);
@@ -40,6 +40,9 @@ void SystemSettingsPage::Layout() {
     _buttons[5].SetEnabled(settings.backlightPercent>UserInterfaceSettings::MinBacklight);
     _buttons[6].SetEnabled(settings.backlightPercent<UserInterfaceSettings::MaxBacklight);
 }
+void SystemSettingsPage::EndSliderEdit() {
+    if(_dragging) {_system->EndSettingsEdit();_dragging=false;}
+}
 void SystemSettingsPage::MoveSlider(int x) {
     const int left=SliderX+SliderHeight/2,range=SliderWidth-SliderHeight;
     const int clamped=x<left?0:x>left+range?range:x-left;
@@ -51,7 +54,8 @@ void SystemSettingsPage::TouchStart(int16_t x,int16_t y) {
     if(!IsVisible() || !IsEnabled()) return;
     if(_number.IsVisible()) {_number.TouchStart(x,y);return;}
     if(_sliderOpen && x>=SliderX-12 && x<=SliderX+SliderWidth+12 && y>=SliderY-16 && y<=SliderY+SliderHeight+16) {
-        _dragging=true;MoveSlider(x);return;
+        if(!_dragging) {_system->BeginSettingsEdit();_dragging=true;}
+        MoveSlider(x);return;
     }
     Panel::TouchStart(x,y);
 }
@@ -62,9 +66,9 @@ void SystemSettingsPage::TouchMove(int16_t x,int16_t y) {
     else Panel::TouchMove(x,y);
 }
 void SystemSettingsPage::TouchEnd(int16_t x,int16_t y) {
+    if(_dragging) {EndSliderEdit();return;}
     if(!IsVisible() || !IsEnabled()) return;
     if(_number.IsVisible()) {_number.TouchEnd(x,y);Layout();return;}
-    if(_dragging) {_dragging=false;return;}
     int id=-1;
     for(unsigned i=0;i<8;++i) if(_buttons[i].IsVisible() && _buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
     Panel::TouchEnd(x,y);

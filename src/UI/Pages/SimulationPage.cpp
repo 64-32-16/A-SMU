@@ -29,14 +29,16 @@ void SimulationPage::Configure(unsigned id,const char* text,int x,int y,int w,in
 void SimulationPage::Layout() {
     for(auto& b:_buttons) {b.SetVisible(!_editor.IsVisible());b.SetEnabled(true);b.SetBackgroundColor(Theme::MainButtonBackground);}
     if(_editor.IsVisible()) return;
-    _buttons[0].SetText("BACK");_buttons[1].SetText("HOME");
+    _buttons[0].SetText("MENU");_buttons[1].SetText("HOME");
     MenuPageStyle::Navigation(_buttons[0],_buttons[1]);
     Configure(2,_system->GetSimulationEnabled()?"ON":"OFF",ValueX,RowY(0),MenuPageStyle::ValueWidth,FieldHeight);
     const auto& s=_system->GetSimulationSettings();
-    const char* loads[]={"Resistor","Open","Short"};
-    for(unsigned i=0;i<3;++i) {
-        Configure(3+i,loads[i],ValueX+i*176,RowY(1),168,FieldHeight);
-        if(i==static_cast<unsigned>(s.load)) _buttons[3+i].SetBackgroundColor(Theme::SourceBlue);
+    const char* loads[]={"Resistor","Open","Short","Diode"};
+    for(unsigned i=0;i<4;++i) {
+        const unsigned id=i<3?3+i:16;
+        Configure(id,loads[i],ValueX+i*132,RowY(1),124,FieldHeight);
+        _buttons[id].SetEnabled(!_system->IsSweepRunning());
+        if(i==static_cast<unsigned>(s.load)) _buttons[id].SetBackgroundColor(Theme::SourceBlue);
     }
     char text[48];snprintf(text,sizeof(text),"%.7g",s.resistance/factors[_unit]);
     Configure(6,text,ValueX,RowY(2),MenuPageStyle::ValueWidth,FieldHeight);
@@ -63,6 +65,7 @@ void SimulationPage::Layout() {
 void SimulationPage::Action(unsigned id) {
     if(id==2) _system->SetSimulationEnabled(!_system->GetSimulationEnabled());
     else if(id>=3 && id<=5) _system->SetSimulationLoad(static_cast<Hardware::LoadType>(id-3));
+    else if(id==16) _system->SetSimulationLoad(Hardware::LoadType::Diode);
     else if(id==6) {
         char title[48];snprintf(title,sizeof(title),"SET RESISTANCE [%s]",units[_unit]);
         _editor.Open(title,_system->GetSimulationSettings().resistance/factors[_unit],AcceptResistance,this);
@@ -87,7 +90,7 @@ void SimulationPage::TouchEnd(int16_t x,int16_t y) {
     if(!IsVisible() || !IsEnabled()) return;
     if(_editor.IsVisible()) {_editor.TouchEnd(x,y);Layout();return;}
     int id=-1;
-    for(unsigned i=0;i<16;++i) if(_buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
+    for(unsigned i=0;i<17;++i) if(_buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
     Panel::TouchEnd(x,y);if(id>=2) Action(id);
 }
 void SimulationPage::Draw() {

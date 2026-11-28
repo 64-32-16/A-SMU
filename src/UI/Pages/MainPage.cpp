@@ -69,7 +69,7 @@ void MainPage::UpdateLayout()
     const int16_t y = GetY();
     const int16_t w = GetWidth();
     const int16_t splitY = y + GetHeight() / 2;
-    _headerPanel.SetBounds(x + 20, y + 4, w - 40, 50);
-    _measurePanel.SetBounds(x + 20, y + 54, w - 40, splitY - y - 54);
+    _headerPanel.SetBounds(x, y, w, 56);
+    _measurePanel.SetBounds(x + 20, y + 56, w - 40, splitY - y - 56);
     _sourcePanel.SetBounds(x, splitY, w, GetHeight() / 2);
 }

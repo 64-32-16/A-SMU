@@ -59,5 +59,48 @@ int main() {
     transport.Tick(500*period);system.SetSimulationEnabled(false);
     system.ExecuteAtTime(201,201000);assert(system.Buffer.IsEmpty());
     assert(!system.GetOutputOn() && strcmp(system.GetHardwareStatusText(),"NO HARDWARE")==0);
+    // Trigger policy uses the same FIFO and System history as AUTO.
+    TestAcquisition triggered;SystemClass device;
+    device.SetSimulationEnabled(true);device.SetNplcProfile(0);device.SetAcquisition(&triggered);device.ClearMeasurementBuffer();
+    assert(device.SetTriggerMode(TriggerMode::Manual));device.ExecuteAtTime(0,0);
+    triggered.Tick(1000);assert(!triggered.Read(m));assert(!device.StartTrigger());
+    device.ExecuteAtTime(1,1000);
+    triggered.Tick(2000);assert(!triggered.Read(m)); // selecting MANUAL is not a measurement
+    for(unsigned i=0;i<3;++i) assert(device.TriggerMeasurement());
+    device.ExecuteAtTime(2,2000);
+    triggered.Tick(2000);triggered.Tick(2399);triggered.Tick(2400);triggered.Tick(2800);
+    device.ExecuteAtTime(3,3000);assert(device.Buffer.GetCount()==3);
+    triggered.Tick(5000);device.ExecuteAtTime(5,5000);assert(device.Buffer.GetCount()==3);
+    assert(device.TriggerMeasurement());device.StopTrigger();device.ExecuteAtTime(5,5000);
+    triggered.Tick(6000);device.ExecuteAtTime(6,6000);assert(device.Buffer.GetCount()==3);
+    assert(device.SetTriggerMode(TriggerMode::Timer));
+    assert(!device.SetTriggerIntervalUs(period-1));assert(!device.SetTriggerIntervalUs(TriggerSettings::MaxIntervalUs+1));
+    assert(device.SetTriggerIntervalUs(1000));assert(device.StartTrigger());device.ExecuteAtTime(6,6000);
+    triggered.Tick(6000);device.ExecuteAtTime(6,6000);assert(device.Buffer.GetCount()==4);
+    triggered.Tick(6999);device.ExecuteAtTime(6,6999);assert(device.Buffer.GetCount()==4);
+    triggered.Tick(7000);device.ExecuteAtTime(7,7000);assert(device.Buffer.GetCount()==5);
+    triggered.Tick(12000);device.ExecuteAtTime(12,12000);assert(device.Buffer.GetCount()==6);
+    assert(device.GetAcquisitionStats().missedDeadlines==4);
+    device.StopTrigger();device.ExecuteAtTime(12,12000);triggered.Tick(13000);
+    device.ExecuteAtTime(13,13000);assert(device.Buffer.GetCount()==6);
+    assert(device.SetTriggerMode(TriggerMode::Auto));device.ExecuteAtTime(13,13000);
+    triggered.Tick(13400);device.ExecuteAtTime(13,13400);assert(device.Buffer.GetCount()==7);
+    // Polling fallback also requires an explicit manual request.
+    SystemClass polling;polling.SetSimulationEnabled(true);polling.SetTriggerMode(TriggerMode::Manual);
+    polling.ClearMeasurementBuffer();polling.ExecuteAtTime(0,0);assert(polling.Buffer.IsEmpty());
+    assert(!polling.StartTrigger());polling.ExecuteAtTime(1,1000);assert(polling.Buffer.IsEmpty());
+    assert(polling.TriggerMeasurement());polling.ExecuteAtTime(1,1000);assert(polling.Buffer.GetCount()==1);
+    polling.SetVoltageSourceValue(2);polling.ExecuteAtTime(2,2000);assert(polling.Buffer.GetCount()==1);
+    // MANUAL remains ready after cancel and after a backend reconnect.
+    polling.StopTrigger();assert(polling.TriggerMeasurement());
+    polling.SetSimulationEnabled(false);assert(!polling.TriggerMeasurement());
+    polling.SetSimulationEnabled(true);polling.ClearMeasurementBuffer();
+    polling.ExecuteAtTime(3,3000);assert(polling.Buffer.IsEmpty());
+    assert(polling.TriggerMeasurement());polling.ExecuteAtTime(4,4000);assert(polling.Buffer.GetCount()==1);
+    // Timer rollover and backend-not-ready retry.
+    TriggerController timer;TriggerSettings ts;ts.mode=TriggerMode::Timer;ts.armed=true;ts.intervalUs=1000;
+    uint32_t missed=0;timer.Configure(ts,0xffffff00u,400);
+    assert(timer.Due(0xffffff00u,missed));assert(timer.Due(0xffffff01u,missed));timer.Complete(0xffffff00u);
+    assert(!timer.Due(0x2e7u,missed));assert(timer.Due(0x2e8u,missed));
     puts("PASS: all NPLC cadences, acquisition during rendering, bounded FIFO, overflow/deadline counters, wrap, OFF/reconfigure/clear, stable zero-copy views, newest display value");
 }

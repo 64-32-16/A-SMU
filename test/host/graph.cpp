@@ -67,10 +67,10 @@ static void Tap(Panel& panel,Control* control)
 }
 static void Press(GraphPage& page,unsigned id)
 {
-    if(id<4)
+    if(id<page.GetTabs().GetCount())
     {
         auto& tabs=page.GetTabs();
-        const int x=tabs.GetX()+(id*2+1)*tabs.GetWidth()/8,y=tabs.GetY()+20;
+        const int x=tabs.GetX()+(id*2+1)*tabs.GetWidth()/(2*tabs.GetCount()),y=tabs.GetY()+20;
         page.TouchStart(x,y);page.TouchEnd(x,y);
     }
     else Tap(page,page.GetChild(id));
@@ -651,6 +651,35 @@ int main()
     Near(resetPage.GetGraphState().X().start,0);Near(resetPanel.GetGraphState().X().start,0);
     Near(lastPoints.front().x,0);
 
+    // Every manual trigger must reach both graph renderers, including the second
+    // reading that the continuous-mode line decimation would otherwise hide.
+    {
+        SystemClass manual;manual.SetSimulationEnabled(true);manual.SetTriggerMode(TriggerMode::Manual);
+        GraphPanel mainGraph(20,272,760,208);mainGraph.SetSystem(&manual);
+        GraphPage fullGraph(0,0,800,480);fullGraph.SetSystem(&manual);fullGraph.Open();
+        for(auto style:{GraphStyle::Lines,GraphStyle::Points,GraphStyle::Both}) {
+            manual.SetGraphStyle(style);manual.ClearMeasurementBuffer();
+            for(unsigned n=1;n<=6;++n) {
+                assert(manual.TriggerMeasurement());manual.ExecuteAtTime(n*1000,n*1000000);
+                assert(manual.Buffer.GetCount()==n);
+                mainGraph.Draw();assert(lastPoints.size()==n);Near(lastPoints.back().x,n-1);
+                fullGraph.Draw();assert(lastPoints.size()==n);Near(lastPoints.back().x,n-1);
+            }
+        }
+        // Ring parity must not hide the newest manual point either.
+        for(unsigned n=0;n<BufferClass::Capacity+1u;++n) manual.Buffer.AddSample(7000+n,1,.1f);
+        mainGraph.Draw();assert(lastPoints.size()==BufferClass::Capacity);
+        fullGraph.Draw();assert(lastPoints.size()==BufferClass::Capacity);
+        manual.ClearMeasurementBuffer();manual.Buffer.AddSample(0,1,.1f);manual.Buffer.AddSample(1000,2,.2f);
+        manual.SetGraphStyle(GraphStyle::Lines);
+        for(auto mode:{TriggerMode::Auto,TriggerMode::Timer}) {
+            manual.SetTriggerMode(mode);
+            mainGraph.Draw();assert(lastPoints.size()==1);
+            fullGraph.Draw();assert(lastPoints.size()==1);
+        }
+        puts("PASS: every manual trigger in Main/Menu graphs for all styles, ring wrap, AUTO/TIMER reduction preserved");
+    }
+
     SystemClass system;system.Reset();system.SetSimulationEnabled(true);system.Buffer.Reset();system.SetOutputOn(true);
     system.Buffer.AddSample(0,1,0.1f);system.Buffer.AddSample(1000,2,0.2f);
     GraphPage page(0,0,800,480);page.SetSystem(&system);page.SetOnHome(Home);page.SetOnBack(Back);page.Open();page.Draw();
@@ -779,7 +808,7 @@ int main()
     page.TouchStart(454,220);page.TouchMove(613,220);page.TouchEnd(613,220);Near(page.GetGraphState().cursorX[0],0.75);
     Near(page.GetGraphState().X().division,1); // Cursor drag must not pan.
     Press(page,4);assert(page.GetGraphState().X().automatic);
-    Press(page,3);assert(!page.GetChild(11)->IsEnabled());assert(system.GetOutputOn());
+    assert(page.GetTabs().GetCount()==3);assert(system.GetOutputOn());
     Press(page,1);Press(page,17);assert(system.Buffer.IsEmpty());assert(system.GetOutputOn());
     Press(page,5);Press(page,6);assert(backCalls==1 && homeCalls==1);
     page.Open();assert(system.GetGraphSettings().style==GraphStyle::Both);
@@ -1061,9 +1090,13 @@ int main()
     Tap(simulation,simulation.GetChild(11));assert(!simulated.IsVoltageRangeAvailable(VoltageRange::Range30V));
     Tap(simulation,simulation.GetChild(4));simulated.ExecuteAt(101);Near(simulated.GetCurrent(),0);
     Tap(simulation,simulation.GetChild(5));simulated.ExecuteAt(102);assert(fabs(simulated.GetCurrent()-0.02)<0.00000201);assert(simulated.GetMeasurement().Mode==Hardware::Regulation::CC);
+    Tap(simulation,simulation.GetChild(16));assert(simulated.GetSimulationSettings().load==Hardware::LoadType::Diode);
+    simulation.Draw();assert(!simulation.GetChild(6)->IsEnabled());
+    simulated.SetVoltageSourceValue(.7f);simulated.ExecuteAt(103);
+    assert(simulated.GetCurrent()>.005f && simulated.GetCurrent()<.02f);
     Tap(simulation,simulation.GetChild(3));Tap(simulation,simulation.GetChild(8)); // kOhm editor
-    Tap(simulation,simulation.GetChild(6));assert(simulation.GetChild(16)->IsVisible());
-    auto* resistanceEditor=static_cast<Panel*>(simulation.GetChild(16));
+    Tap(simulation,simulation.GetChild(6));assert(simulation.GetChild(17)->IsVisible());
+    auto* resistanceEditor=static_cast<Panel*>(simulation.GetChild(17));
     auto* zero=resistanceEditor->GetChild(0);Tap(*resistanceEditor,zero);Tap(*resistanceEditor,resistanceEditor->GetChild(15));
     assert(resistanceEditor->IsVisible()); // zero rejected
     Tap(*resistanceEditor,resistanceEditor->GetChild(14));Tap(*resistanceEditor,resistanceEditor->GetChild(2));

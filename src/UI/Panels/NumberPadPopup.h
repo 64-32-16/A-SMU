@@ -11,7 +11,10 @@
 enum class NumberPadTargetType : uint8_t
 {
     SourceValue,
-    LimitValue
+    LimitValue,
+    SweepStart,
+    SweepEnd,
+    SweepLimit
 };
 
 enum class NumberPadUnitKind : uint8_t
@@ -62,7 +65,8 @@ private:
     float GetCurrentValue() const;
     float GetMinValue() const;
     float GetMaxValue() const;
-    void ApplyValue(float value);
+    bool ApplyValue(float value);
+    bool IsSweepTarget() const;
     bool AllowSigned() const;
     NumberPadUnitKind GetUnitKind() const;
     const char* GetUnitText(NumberPadUnitScale scale) const;
@@ -85,6 +89,7 @@ private:
     NumberPadTargetType _targetType;
     NumberPadUnitScale _unitScale;
     bool _inputValid;
+    bool _replaceInput = true;
     NumberPadPopupCloseHandler _onClose;
 
     char _inputBuffer[32];

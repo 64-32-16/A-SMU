@@ -10,7 +10,7 @@ SourceSettingsPage::SourceSettingsPage(int16_t x,int16_t y,int16_t w,int16_t h):
         button.SetBackgroundColor(Theme::MainButtonBackground);button.SetTextColor(Theme::MainButtonText);
         AddChild(&button);
     }
-    _buttons[0].SetText("BACK");_buttons[1].SetText("HOME");Layout();
+    _buttons[0].SetText("MENU");_buttons[1].SetText("HOME");Layout();
 }
 void SourceSettingsPage::Open() {Panel::TouchEnd(-1,-1);SetVisible(true);Layout();}
 void SourceSettingsPage::Layout() {

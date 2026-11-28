@@ -40,7 +40,7 @@ void ReadingTablePage::Layout()
         if(_popup==2) {Configure(9,"Active Buffer",160,170,480,58);_buttons[9].SetBackgroundColor(Theme::SourceBlue);}
         return;
     }
-    Configure(0,"BACK",8,52,80,36);Configure(1,"HOME",96,52,80,36);
+    Configure(0,"MENU",8,52,80,36);Configure(1,"HOME",96,52,80,36);
     Configure(2,"Active Buffer",192,52,232,36);
     Configure(3,"Previous",8,432,100);Configure(4,"Next",116,432,92);
     Configure(5,_table.IsHeld()?"LIVE":"HOLD",216,432,108);

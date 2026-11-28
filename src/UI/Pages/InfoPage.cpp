@@ -17,7 +17,7 @@ void Text(int x,int y,const char* text,uint32_t color=Theme::ToolbarText,int fon
 }
 InfoPage::InfoPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h) {
     SetShowBackground(false);SetShowBorder(false);SetShowTitle(false);SetVisible(false);
-    _back.SetText("BACK");_home.SetText("HOME");
+    _back.SetText("MENU");_home.SetText("HOME");
     Button* buttons[]={&_back,&_home};
     for(auto* button : buttons) {
         button->SetFont(28);button->SetBackgroundColor(Theme::MainButtonBackground);

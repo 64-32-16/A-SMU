@@ -18,7 +18,7 @@ struct MenuGroup
 // Keep all six groups in their original order; enable these flags when needed.
 constexpr MenuGroup groups[] = {
     {"SOURCE", true, {"Settings", "Sweep", nullptr, nullptr, nullptr}},
-    {"MEASURE", true, {"Settings", "Reading Buffers", nullptr, nullptr, nullptr}},
+    {"MEASURE", true, {"Settings", "Reading Buffers", "Trigger", nullptr, nullptr}},
     {"VIEWS", true, {"Graph", "Histogram", "Reading Table", nullptr, nullptr}},
     {"TRIGGER", false, {"Templates", "Configure", nullptr, nullptr, nullptr}},
     {"SCRIPTS", false, {"Run", "Manage", "Save Setup", "Record", "Apps"}},
@@ -50,7 +50,7 @@ MenuPage::MenuPage(int16_t x, int16_t y, int16_t w, int16_t h) : Panel(x, y, w, 
     SetShowBackground(false);
     SetShowBorder(false);
     SetShowTitle(false);
-    StyleButton(_back, "BACK");
+    StyleButton(_back, "MENU");
     StyleButton(_home, "HOME");
     _back.SetFont(MenuPageStyle::TextFont);_home.SetFont(MenuPageStyle::TextFont);
     AddChild(&_back);
@@ -116,7 +116,9 @@ void MenuPage::OpenFunction(uint8_t group, uint8_t item)
 {
     if(group==5 && item==4 && _onInfo) {_onInfo(&_items[group][item]);return;}
     if(group==5 && item==2 && _onSystemSettings) {_onSystemSettings(&_items[group][item]);return;}
+    if(group==0 && item==1 && _onSweep) {_onSweep(&_items[group][item]);return;}
     if(group==0 && item==0 && _onSourceSettings) {_onSourceSettings(&_items[group][item]);return;}
+    if(group==1 && item==2 && _onTrigger) {_onTrigger(&_items[group][item]);return;}
     if(group==1 && item==0 && _onMeasureSettings) {_onMeasureSettings(&_items[group][item]);return;}
     if(group==2 && item==2 && _onReadingTable) { _onReadingTable(&_items[group][item]); return; }
     if(group==2 && item==1 && _onHistogram) { _onHistogram(&_items[group][item]); return; }

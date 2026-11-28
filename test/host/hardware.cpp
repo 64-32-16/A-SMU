@@ -25,11 +25,38 @@ int main() {
     r.output=false;read();NoisyNear(m.Voltage,0);NoisyNear(m.Current,0);assert(m.Mode==Regulation::Off && !(m.Flags&OutputOn));
     r.output=true;r.compliance=.02f;settings.load=LoadType::Resistor;settings.resistance=1000;
     r.voltageRange=1;r.currentRange=.001f;read();assert((m.Flags&(VoltageOverrange|CurrentOverrange))==(VoltageOverrange|CurrentOverrange));NoisyNear(m.Current,.005);Near(r.compliance,.02);
-    r.voltageMode=false;read();assert(m.Fault==Error::UnsupportedMode && !(m.Flags&OutputOn));
-    r.voltageMode=true;r.voltage=NAN;read();assert(m.Fault==Error::InvalidConfiguration);
+    r.voltageMode=false;r.voltage=.005f;r.compliance=2;read();
+    assert(m.Fault==Error::None && m.Mode==Regulation::CV);NoisyNear(m.Voltage,2);NoisyNear(m.Current,.002);
+    r.voltage=-.001f;read();assert(m.Mode==Regulation::CC);NoisyNear(m.Voltage,-1);NoisyNear(m.Current,-.001);
+    settings.load=LoadType::Open;read();assert(m.Mode==Regulation::CV);NoisyNear(m.Voltage,-2);Near(m.Current,0);
+    settings.load=LoadType::Short;read();assert(m.Mode==Regulation::CC);Near(m.Voltage,0);NoisyNear(m.Current,-.001);
+    settings.load=LoadType::Resistor;
+    r.voltageMode=true;r.compliance=.02f;r.voltage=NAN;read();assert(m.Fault==Error::InvalidConfiguration);
     r.voltage=5;settings.resistance=0;read();assert(m.Fault==Error::InvalidConfiguration);
     settings.resistance=1e-300;read();NoisyNear(m.Current,.02);assert(m.Fault==Error::None);
     settings.resistance=1e300;read();assert(m.Fault==Error::None && !m.HasValidResistance());
+
+    // Diode: zero, forward knee, reverse leakage, both source modes and limits.
+    settings=SimulationSettings();settings.load=LoadType::Diode;r=Request();r.output=true;r.compliance=1;
+    r.voltage=0;read();Near(m.Voltage,0);Near(m.Current,0);
+    r.voltage=-1;read();NoisyNear(m.Current,-1e-9);assert(m.Mode==Regulation::CV);
+    r.voltage=.4f;read();assert(m.Current>20e-6 && m.Current<25e-6);
+    r.voltage=.7f;read();assert(m.Current>.010 && m.Current<.011);
+    const float forward=m.Current;
+    r.voltageMode=false;r.voltage=.01f;r.compliance=1;read();
+    assert(m.Mode==Regulation::CC);NoisyNear(m.Voltage,.04*log1p(.01/1e-9)+5*.01);
+    r.voltage=-.001f;read();assert(m.Mode==Regulation::CV);NoisyNear(m.Voltage,-1);NoisyNear(m.Current,-1e-9);
+    r.voltage=-.5e-9f;read();assert(m.Mode==Regulation::CC);NoisyNear(m.Voltage,.04*log(.5)-2.5e-9);
+    r.voltage=.02f;r.compliance=.7f;read();assert(m.Mode==Regulation::CV);NoisyNear(m.Voltage,.7);NoisyNear(m.Current,forward);
+    r.voltageMode=true;r.voltage=1;r.compliance=.01f;read();assert(m.Mode==Regulation::CC);NoisyNear(m.Current,.01);
+    assert(m.Voltage>.69f && m.Voltage<.70f);
+    r.voltage=-1;r.compliance=.5e-9f;read();assert(m.Mode==Regulation::CC);NoisyNear(m.Current,-.5e-9);
+    assert(m.Voltage>-.03f && m.Voltage<-.02f);
+    r.compliance=0;read();Near(m.Voltage,0);Near(m.Current,0);
+    r.voltageMode=false;r.voltage=.01f;read();Near(m.Voltage,0);Near(m.Current,0);
+    r.voltageMode=true;r.compliance=1;float previous=-1;
+    for(int v=-30;v<=30;++v) {r.voltage=v;read();assert(m.Fault==Error::None && isfinite(m.Current));assert(m.Current>=previous);previous=m.Current;}
+    r.output=false;read();assert(m.Mode==Regulation::Off);Near(m.Voltage,0);Near(m.Current,0);
 
     // Noise is bounded per channel, balanced and repeatable within one timestamp.
     r=Request();r.output=true;r.voltage=5;r.compliance=.02f;settings=SimulationSettings();
@@ -74,8 +101,8 @@ int main() {
     system.SetVoltageSourceValue(NAN);system.SetCurrentLimitValue(INFINITY);Near(system.GetVoltageSourceValue(),5);Near(system.GetCurrentLimitValue(),.02);
     system.SetOutputOn(false);system.ExecuteAt(105);NoisyNear(system.GetVoltage(),0);NoisyNear(system.GetCurrent(),0);assert(system.GetMeasurement().Mode==Regulation::Off);
     system.SetSimulationEnabled(false);assert(!system.GetOutputOn());count=system.Buffer.GetCount();system.ExecuteAt(1000);assert(system.Buffer.GetCount()==count);
-    system.SetSimulationEnabled(true);system.SetSourceMode(SourceMode::Current);system.ExecuteAt(1001);assert(system.GetMeasurement().Fault==Error::UnsupportedMode);
-    assert(system.Buffer.GetLatest()->Fault==Error::UnsupportedMode);
+    system.SetSimulationEnabled(true);system.SetSourceMode(SourceMode::Current);system.ExecuteAt(1001);assert(system.GetMeasurement().Fault==Error::None);
+    assert(system.Buffer.GetLatest()->Fault==Error::None);
     system.SetSourceMode(SourceMode::Voltage);system.ExecuteAt(1002);NoisyNear(system.GetCurrent(),.02);
     system.ExecuteAt(0xfffffff0);count=system.Buffer.GetCount();system.ExecuteAt(0x10);assert(system.Buffer.GetCount()==count);system.ExecuteAt(0x100);assert(system.Buffer.GetCount()==count+1);
     // NPLC profiles control actual simulator cadence, including sub-ms and wrap.

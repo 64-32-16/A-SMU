@@ -13,6 +13,8 @@ public:
     void SetOnInfo(ButtonClickHandler h) {_onInfo=h;}
     void SetOnSystemSettings(ButtonClickHandler h) {_onSystemSettings=h;}
     void SetOnSourceSettings(ButtonClickHandler h) {_onSourceSettings=h;}
+    void SetOnSweep(ButtonClickHandler h) {_onSweep=h;}
+    void SetOnTrigger(ButtonClickHandler h) {_onTrigger=h;}
     void SetOnMeasureSettings(ButtonClickHandler h) {_onMeasureSettings=h;}
     void SetOnSimulation(ButtonClickHandler handler) {_onSimulation=handler;}
     void SetOnHome(ButtonClickHandler handler);
@@ -26,6 +28,8 @@ public:
 private:
     void UpdateVisibility();
     void OpenFunction(uint8_t group, uint8_t item);
+    ButtonClickHandler _onSweep=nullptr;
+    ButtonClickHandler _onTrigger=nullptr;
     ButtonClickHandler _onInfo=nullptr;
     ButtonClickHandler _onSourceSettings=nullptr;
     ButtonClickHandler _onMeasureSettings=nullptr;

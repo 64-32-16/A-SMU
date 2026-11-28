@@ -12,7 +12,7 @@ struct Layout {
     bool iv=false,compact=false;
 };
 inline bool Draw(const GraphState& state,BufferView samples,const BufferClass& buffer,
-                 GraphStyle style,const Layout& area,const uint32_t colors[4]) {
+                 GraphStyle style,const Layout& area,const uint32_t colors[4],bool showEverySample) {
     GD.DrawPlotGrid(area.x,area.y,area.width,area.height,
                     GraphState::XDivisions,GraphState::YDivisions,0x303030);
     const auto& xr=state.X();
@@ -44,7 +44,7 @@ inline bool Draw(const GraphState& state,BufferView samples,const BufferClass& b
         const PlotEverySecondSource reduced{trace.Source(count),static_cast<uint8_t>(firstIndex&1)};
         const bool lines=style!=GraphStyle::Points;
         any=GD.DrawPlotTrace(area.x,area.y,area.width,area.height,
-            lines?reduced.Source():trace.Source(count),xr,state.y[q],colors[q],
+            lines && !showEverySample?reduced.Source():trace.Source(count),xr,state.y[q],colors[q],
             lines,style!=GraphStyle::Lines,lines) || any;
     }
     return any;

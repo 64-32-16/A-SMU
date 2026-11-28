@@ -1,72 +1,72 @@
 # A-SMU System Rules
 
-## Entwicklungsweg – 19.11.2026
+## Entwicklungsweg â€“ 19.11.2026
 
-Zuerst die gesamte GUI mit echtem Pico/Display und simulierten SMU-Funktionen fertigstellen. Ziel: GUI ↔ SystemClass ↔ Hardware-Schnittstelle ↔ Simulation / reale Hardware. SystemClass bleibt die einzige Quelle für Domain-Werte. Die bisherige Demo-Messwertsimulation ist noch kein vollständiger Hardware-Layer. Komponenten und offene Unterschiede zwischen Software- und Hardwarebereichen stehen in [Hardware.md](Hardware.md). SPI-Anschlüsse werden direkt aus dem Schaltplan übernommen.
+Zuerst die gesamte GUI mit echtem Pico/Display und simulierten SMU-Funktionen fertigstellen. Ziel: GUI â†” SystemClass â†” Hardware-Schnittstelle â†” Simulation / reale Hardware. SystemClass bleibt die einzige Quelle fÃ¼r Domain-Werte. Die bisherige Demo-Messwertsimulation ist noch kein vollstÃ¤ndiger Hardware-Layer. Komponenten und offene Unterschiede zwischen Software- und Hardwarebereichen stehen in [Hardware.md](Hardware.md). SPI-AnschlÃ¼sse werden direkt aus dem Schaltplan Ã¼bernommen.
 
 
-## Verbindliche Mainboard-Basis – 20.11.2026
+## Verbindliche Mainboard-Basis â€“ 20.11.2026
 
-Nutzerfestlegung: Der Mainboard-Schaltplan ist die feste Basis für Software und Hardware-Simulation; vorerst sind keine Schaltplanänderungen geplant. Maßgeblich sind die zwölf SVG-Blätter vom **10.11.2026** unter `doc/hardware/Main_Board/`, zusammen mit `ProDoc_MAIN_BOARD 2.0_4_2026-11-10.epro2`. Diese Bestandsaufnahme ersetzt widersprechende ältere Auswahlvorschläge aus README/Backlog. Sie ist keine neue elektrische Freigabe. Die GUI darf nur dokumentierte Hardwarefunktionen als vorhanden behandeln.
+Nutzerfestlegung: Der Mainboard-Schaltplan ist die feste Basis fÃ¼r Software und Hardware-Simulation; vorerst sind keine SchaltplanÃ¤nderungen geplant. MaÃŸgeblich sind die zwÃ¶lf SVG-BlÃ¤tter vom **10.11.2026** unter `doc/hardware/Main_Board/`, zusammen mit `ProDoc_MAIN_BOARD 2.0_4_2026-11-10.epro2`. Diese Bestandsaufnahme ersetzt widersprechende Ã¤ltere AuswahlvorschlÃ¤ge aus README/Backlog. Sie ist keine neue elektrische Freigabe. Die GUI darf nur dokumentierte Hardwarefunktionen als vorhanden behandeln.
 
 ### Strombereiche und Messpfad (Blatt 6 / 7)
 
-Nutzerkorrektur vom 20.11.2026: Verbindlich sind **±1 A / ±100 mA / ±1 mA / ±10 µA**. Die abweichende Texttabelle auf Blatt 6 (±1 A / ±10 mA / ±100 µA / ±1 µA) ist veraltet und wird nicht als Softwarevorgabe verwendet. Schaltplan und Bauteilwerte bleiben unverändert:
+Nutzerkorrektur vom 20.11.2026: Verbindlich sind **Â±1 A / Â±100 mA / Â±1 mA / Â±10 ÂµA**. Die abweichende Texttabelle auf Blatt 6 (Â±1 A / Â±10 mA / Â±100 ÂµA / Â±1 ÂµA) ist veraltet und wird nicht als Softwarevorgabe verwendet. Schaltplan und Bauteilwerte bleiben unverÃ¤ndert:
 
 | Bereich, bipolar | Effektiver Shunt | Freigabe | Kelvin-MUX U21 |
 |---|---|---|---|
-| ±1 A | 1 Ω | I_RANGE_1_EN | S1A / S1B |
-| ±100 mA | 10 Ω | I_RANGE_2_EN | S2A / S2B |
-| ±1 mA | 1 kΩ | I_RANGE_3_EN | S3A / S3B |
-| ±10 µA | 100 kΩ | I_RANGE_4_EN | S4A / S4B |
+| Â±1 A | 1 Î© | I_RANGE_1_EN | S1A / S1B |
+| Â±100 mA | 10 Î© | I_RANGE_2_EN | S2A / S2B |
+| Â±1 mA | 1 kÎ© | I_RANGE_3_EN | S3A / S3B |
+| Â±10 ÂµA | 100 kÎ© | I_RANGE_4_EN | S4A / S4B |
 
-U21 ist ein ADG1209YRZ. Steuerung über `IMON_MUX_A0`, `IMON_MUX_A1`, `IMON_MUX_EN`. Relais: K6 G2RL-2 DC12 für Kanal 1; U18/U19/U20 HE3621A6012 für Kanäle 2/3/4. Kanalnummern sind Hardwareadressen, keine Software-Enum-Ordnungswerte: Die GUI sortiert aufsteigend, Hardwarekanal 1 ist dagegen der größte Bereich.
+U21 ist ein ADG1209YRZ. Steuerung Ã¼ber `IMON_MUX_A0`, `IMON_MUX_A1`, `IMON_MUX_EN`. Relais: K6 G2RL-2 DC12 fÃ¼r Kanal 1; U18/U19/U20 HE3621A6012 fÃ¼r KanÃ¤le 2/3/4. Kanalnummern sind Hardwareadressen, keine Software-Enum-Ordnungswerte: Die GUI sortiert aufsteigend, Hardwarekanal 1 ist dagegen der grÃ¶ÃŸte Bereich.
 
-Der 1-Ω-Shunt besteht aus R67/R20/R21/R65 (je 1 Ω / 4 W); der 10-Ω-Pfad aus R4/R52/R59/R60; der 1-kΩ-Pfad aus R19/R24/R49/R51; R58 ist mit 100 kΩ beschriftet. „ODER 1M Ohm“, „100mR“ und ältere Bereichsangaben werden nicht als zusätzlicher auswählbarer Bereich übernommen. Die Leistungsangaben älterer Backlogtabellen sind keine aktuelle Stückliste.
+Der 1-Î©-Shunt besteht aus R67/R20/R21/R65 (je 1 Î© / 4 W); der 10-Î©-Pfad aus R4/R52/R59/R60; der 1-kÎ©-Pfad aus R19/R24/R49/R51; R58 ist mit 100 kÎ© beschriftet. â€žODER 1M Ohmâ€œ, â€ž100mRâ€œ und Ã¤ltere Bereichsangaben werden nicht als zusÃ¤tzlicher auswÃ¤hlbarer Bereich Ã¼bernommen. Die Leistungsangaben Ã¤lterer Backlogtabellen sind keine aktuelle StÃ¼ckliste.
 
-I_MON: U6 OPA4192ID, Eingangspuffer für IM− und IM+, anschließender Differenzverstärker; Widerstandsnetzwerk U31 mit 10-kΩ-Elementen. Die Guard-Funktion verwendet einen weiteren Spannungsfolger, mit R30 = 1 kΩ nach GUARD_PCB und R29 = 10 kΩ nach GUARD_OUT. Guard ist kein zusätzlicher Messbereich.
+I_MON: U6 OPA4192ID, Eingangspuffer fÃ¼r IMâˆ’ und IM+, anschlieÃŸender DifferenzverstÃ¤rker; Widerstandsnetzwerk U31 mit 10-kÎ©-Elementen. Die Guard-Funktion verwendet einen weiteren Spannungsfolger, mit R30 = 1 kÎ© nach GUARD_PCB und R29 = 10 kÎ© nach GUARD_OUT. Guard ist kein zusÃ¤tzlicher Messbereich.
 
-**Skalierung:** Mit den bestätigten Bereichen fallen nominal an jedem effektiven Shunt bei Bereichsendwert 1 V ab (I × R). Die ältere 100-mA-Bezeichnung am 10-Ω-Pfad passt damit zur Nutzerfestlegung. Vorzeichen, I_MON-Verstärkung, ADC-/DAC-Umrechnung und Kalibrierung sind vor realer Hardwareansteuerung weiterhin zu bestätigen. Diese Änderung setzt die GUI-Grenzen, keine Kalibrierwerte.
+**Skalierung:** Mit den bestÃ¤tigten Bereichen fallen nominal an jedem effektiven Shunt bei Bereichsendwert 1 V ab (I Ã— R). Die Ã¤ltere 100-mA-Bezeichnung am 10-Î©-Pfad passt damit zur Nutzerfestlegung. Vorzeichen, I_MON-VerstÃ¤rkung, ADC-/DAC-Umrechnung und Kalibrierung sind vor realer Hardwareansteuerung weiterhin zu bestÃ¤tigen. Diese Ã„nderung setzt die GUI-Grenzen, keine Kalibrierwerte.
 
 ### Spannungsbereiche und Sense (Blatt 1 / 10)
 
-- Softwarebereiche: ±5 V und ±30 V; auf Blatt 1 sind die Teilungen 1:2 und 1:12 eingetragen.
-- Umschaltung über U2 HE3621A6012 und `V_RANGE_1_EN`. Die Zuordnung des logischen Pegels zum Bereich wird vor dem realen Hardwaretreiber anhand der Relaiskontaktbelegung festgelegt.
-- V_MON-Verstärker: U154/U155 OPA192ID, U156 OPA2192ID.
+- Softwarebereiche: Â±5 V und Â±30 V; auf Blatt 1 sind die Teilungen 1:2 und 1:12 eingetragen.
+- Umschaltung Ã¼ber U2 HE3621A6012 und `V_RANGE_1_EN`. Die Zuordnung des logischen Pegels zum Bereich wird vor dem realen Hardwaretreiber anhand der Relaiskontaktbelegung festgelegt.
+- V_MON-VerstÃ¤rker: U154/U155 OPA192ID, U156 OPA2192ID.
 - `OUTPUT_EN` steuert die FORCE-Ausgangstrennung (K5 G2RL-2 DC12); `REMOTE_EN` die Sense-Umschaltung (U73 G6S-2F DC12).
-- Output-OFF/Z-HIGH verlangt FORCE getrennt und externe SENSE-Anschlüsse abgewählt. `ZERO` ist dagegen ein aktiver Regelzustand. Der Hardware-Layer muss diese Zustände unterscheiden.
+- Output-OFF/Z-HIGH verlangt FORCE getrennt und externe SENSE-AnschlÃ¼sse abgewÃ¤hlt. `ZERO` ist dagegen ein aktiver Regelzustand. Der Hardware-Layer muss diese ZustÃ¤nde unterscheiden.
 
 ### Regelung und drei PI-Konfigurationen (Blatt 2 / 3 / 9)
 
-Die analoge CV-/CC-Auswahl erfolgt im Error-/MinMax-Pfad. Blatt 3 bezeichnet die Stufen als `min(F_V, F_I_LO)` und `max(U1, F_I_HI)`. Software-Source-Modus und tatsächlicher CV-/CC-Regelzustand sind getrennte Begriffe; es gibt hier keinen digitalen CV-/CC-Umschalter.
+Die analoge CV-/CC-Auswahl erfolgt im Error-/MinMax-Pfad. Blatt 3 bezeichnet die Stufen als `min(F_V, F_I_LO)` und `max(U1, F_I_HI)`. Software-Source-Modus und tatsÃ¤chlicher CV-/CC-Regelzustand sind getrennte Begriffe; es gibt hier keinen digitalen CV-/CC-Umschalter.
 
 - Fehlerbildung: U149 OPA4192ID; Signale V_SET, V_MON, I_SET, I_SET_N und I_MON.
 - MinMax: U150 OPA4192ID, Puffer U25 OPA192ID.
 - Anti-Windup/Z-HIGH: U157 DG419DY+; Eingang ZHIGH_EN, Ausgang PI_ERROR.
-- PI-Verstärker: U12 OPA192ID; Ausgang SET_AMP.
-- PI-Umschaltung: U24 ADG1209YRZ, gesteuert über PI_MUX_A0/A1/EN. Je Adresse werden Eingangswiderstand und Rückkopplungszweig gemeinsam gewählt.
+- PI-VerstÃ¤rker: U12 OPA192ID; Ausgang SET_AMP.
+- PI-Umschaltung: U24 ADG1209YRZ, gesteuert Ã¼ber PI_MUX_A0/A1/EN. Je Adresse werden Eingangswiderstand und RÃ¼ckkopplungszweig gemeinsam gewÃ¤hlt.
 
-| PI-Kanal | Eingangswiderstand | Rückkopplungswiderstand | Kondensator |
+| PI-Kanal | Eingangswiderstand | RÃ¼ckkopplungswiderstand | Kondensator |
 |---|---|---|---|
-| S1A / S1B | R39 = 10 kΩ | R68 = 2 kΩ | C1 = 1 nF |
-| S2A / S2B | R41 = 22 kΩ | R69 = 2 kΩ | C2 = 47 nF |
-| S3A / S3B | R40 = 47 kΩ | R74 = 4,7 kΩ | C3 = 100 nF |
-| S4A / S4B | nicht angeschlossen | nicht angeschlossen | kein gültiger PI-Modus |
+| S1A / S1B | R39 = 10 kÎ© | R68 = 2 kÎ© | C1 = 1 nF |
+| S2A / S2B | R41 = 22 kÎ© | R69 = 2 kÎ© | C2 = 47 nF |
+| S3A / S3B | R40 = 47 kÎ© | R74 = 4,7 kÎ© | C3 = 100 nF |
+| S4A / S4B | nicht angeschlossen | nicht angeschlossen | kein gÃ¼ltiger PI-Modus |
 
-`PI_RESET_EN` steuert U17 TLP170AM über R66 = 1 kΩ. Der Resetpfad überbrückt den PI-Rückkopplungszweig. Die Zuordnung der drei PI-Konfigurationen zu den vier Strombereichen und zu kapazitiven Lasten ist **keine im Schaltplan enthaltene Firmwaretabelle** und bleibt offen. Frühere LTspice-Zuordnungen nicht stillschweigend übernehmen. Eine Bereichsumschaltung muss Ausgangssperre, Relais, Mess-MUX, PI-MUX und Reset koordinieren; reale Wartezeiten sind noch nicht gemessen.
+`PI_RESET_EN` steuert U17 TLP170AM Ã¼ber R66 = 1 kÎ©. Der Resetpfad Ã¼berbrÃ¼ckt den PI-RÃ¼ckkopplungszweig. Die Zuordnung der drei PI-Konfigurationen zu den vier Strombereichen und zu kapazitiven Lasten ist **keine im Schaltplan enthaltene Firmwaretabelle** und bleibt offen. FrÃ¼here LTspice-Zuordnungen nicht stillschweigend Ã¼bernehmen. Eine Bereichsumschaltung muss Ausgangssperre, Relais, Mess-MUX, PI-MUX und Reset koordinieren; reale Wartezeiten sind noch nicht gemessen.
 
 ### Sollwertausgabe, Messwerterfassung, Referenz (Blatt 4 / 5 / 8)
 
 | Funktion | Fest im Schaltplan | Softwarebezug |
 |---|---|---|
-| DAC | U5 DAC80004IPWR | A/B = MSB-/LSB-Zweige für V_SET; C/D = MSB-/LSB-Zweige für I_SET |
-| DAC-Ausgänge | OPA4192-Stufen, je ±2,5 V beschriftet | Summierung/Feinanteil und Code-Umrechnung vor realem Treiber auswerten; nicht als vier unabhängige Sollwerte behandeln |
-| ADC | U165 AD7177-2BRUZ-RL7 | VMON an AIN0, IMON an AIN2; AIN1/AIN3 als zugehörige Rückleitungen im Schaltplan prüfen |
-| ADC-Aufbereitung | U3 OPA2192IDR | V_MON/I_MON von ±2,5 V auf 0…2,5 V laut Beschriftung |
-| Referenz | U36 ADR1399KHZ | +2V5_REF und −2V5_REF; die ältere ADR4525-Kandidatenangabe ist überholt |
-| Referenzverstärker | U9 OPA192ID, U1 OPA2192ID | Blatt 8 enthält zusätzlich eine LTC2057HV-Notiz; diese ersetzt den bestückten Symbolwert nicht automatisch |
+| DAC | U5 DAC80004IPWR | A/B = MSB-/LSB-Zweige fÃ¼r V_SET; C/D = MSB-/LSB-Zweige fÃ¼r I_SET |
+| DAC-AusgÃ¤nge | OPA4192-Stufen, je Â±2,5 V beschriftet | Summierung/Feinanteil und Code-Umrechnung vor realem Treiber auswerten; nicht als vier unabhÃ¤ngige Sollwerte behandeln |
+| ADC | U165 AD7177-2BRUZ-RL7 | VMON an AIN0, IMON an AIN2; AIN1/AIN3 als zugehÃ¶rige RÃ¼ckleitungen im Schaltplan prÃ¼fen |
+| ADC-Aufbereitung | U3 OPA2192IDR | V_MON/I_MON von Â±2,5 V auf 0â€¦2,5 V laut Beschriftung |
+| Referenz | U36 ADR1399KHZ | +2V5_REF und âˆ’2V5_REF; die Ã¤ltere ADR4525-Kandidatenangabe ist Ã¼berholt |
+| ReferenzverstÃ¤rker | U9 OPA192ID, U1 OPA2192ID | Blatt 8 enthÃ¤lt zusÃ¤tzlich eine LTC2057HV-Notiz; diese ersetzt den bestÃ¼ckten Symbolwert nicht automatisch |
 
-ADC-Rate, Filter, Kalibrierung, DAC-Feinskalierung und Einschwingzeiten sind noch keine aus dem Schaltplan ablesbaren Softwareparameter. Sie bleiben ausdrücklich offen. Der Simulationslayer arbeitet zunächst mit physikalischen Soll-/Messwerten, ohne erfundene Registerkonfigurationen.
+ADC-Rate, Filter, Kalibrierung, DAC-Feinskalierung und Einschwingzeiten sind noch keine aus dem Schaltplan ablesbaren Softwareparameter. Sie bleiben ausdrÃ¼cklich offen. Der Simulationslayer arbeitet zunÃ¤chst mit physikalischen Soll-/Messwerten, ohne erfundene Registerkonfigurationen.
 
 ### Digitale Steuerleitungen (Blatt 12)
 
@@ -83,13 +83,13 @@ U178 MCP23017T-E/SO steuert:
 | GPB6 | PI_RESET_EN | GPA6 | D_PI_MUX_A1 |
 | GPB7 | unbeschaltet | GPA7 | D_PI_MUX_A0 |
 
-Pico U32: I²C SDA GP4 / Pin 6; SCL GP5 / Pin 7; D_DAC_CS GP10 / Pin 14; D_ADC_CS GP11 / Pin 15; D_ZHIGH_EN GP13 / Pin 17. Output-Taster BTN_OUTPUT_EN: GP3 / Pin 5; Beeper: GP9 / Pin 12. `D_` kennzeichnet hier digitale Signale vor dem Übergang zur Analogdomäne. Registeradresse des Expanders und endgültige Initialisierungsfolge vor Hardwareansteuerung separat bestätigen.
+Pico U32: IÂ²C SDA GP4 / Pin 6; SCL GP5 / Pin 7; D_DAC_CS GP10 / Pin 14; D_ADC_CS GP11 / Pin 15; D_ZHIGH_EN GP13 / Pin 17. Output-Taster BTN_OUTPUT_EN: GP3 / Pin 5; Beeper: GP9 / Pin 12. `D_` kennzeichnet hier digitale Signale vor dem Ãœbergang zur AnalogdomÃ¤ne. Registeradresse des Expanders und endgÃ¼ltige Initialisierungsfolge vor Hardwareansteuerung separat bestÃ¤tigen.
 
-Display gemäß **CN4**: SCK GP14 / Pin 19, MISO GP12 / Pin 16, MOSI GP15 / Pin 20, CS GP17 / Pin 22, PD_N GP20 / Pin 26, INT GP21 / Pin 27. Die Firmware nutzt SPI1. Display, Touch und Beeper wurden vom Nutzer am 19.11.2026 als funktionierend bestätigt. Die abweichenden SPI0-Netznamen am Pico sind bereits in Hardware.md dokumentiert. SPI1 wird im Mainboard auch für weitere Teilnehmer verwendet; spätere Treiber müssen Chip-Select und Buszugriff gemeinsam verwalten.
+Display gemÃ¤ÃŸ **CN4**: SCK GP14 / Pin 19, MISO GP12 / Pin 16, MOSI GP15 / Pin 20, CS GP17 / Pin 22, PD_N GP20 / Pin 26, INT GP21 / Pin 27. Die Firmware nutzt SPI1. Display, Touch und Beeper wurden vom Nutzer am 19.11.2026 als funktionierend bestÃ¤tigt. Die abweichenden SPI0-Netznamen am Pico sind bereits in Hardware.md dokumentiert. SPI1 wird im Mainboard auch fÃ¼r weitere Teilnehmer verwendet; spÃ¤tere Treiber mÃ¼ssen Chip-Select und Buszugriff gemeinsam verwalten.
 
 ### Noch nicht implementierte bzw. abzugleichende Funktionen
 
-- Vollständiger Hardware-Simulationslayer einschließlich Output-/Fehlerzuständen und CV-/CC-Verhalten.
+- VollstÃ¤ndiger Hardware-Simulationslayer einschlieÃŸlich Output-/FehlerzustÃ¤nden und CV-/CC-Verhalten.
 - PI-Kanalzuordnung, MUX-Wahrheitstabellen/Enable-Pegel und Hardware-Umschaltzeiten.
 - Physische Skalierung und Kalibrierung der vier Strombereiche.
 - OVP/OCP-Einstellungen im Code sind bislang Platzhalter; deren Werte nicht mit Shuntbereichen oder nachgewiesenen Hardware-Schutzschwellen gleichsetzen.
@@ -97,16 +97,16 @@ Display gemäß **CN4**: SCK GP14 / Pin 19, MISO GP12 / Pin 16, MOSI GP15 / Pin 
 
 ## Output-Off Hardware-Verhalten
 
-Der Output-Off-Zustand beschreibt, wie sich die A-SMU elektrisch verhält, wenn der Benutzer den Ausgang ausschaltet.
+Der Output-Off-Zustand beschreibt, wie sich die A-SMU elektrisch verhÃ¤lt, wenn der Benutzer den Ausgang ausschaltet.
 
-Output-Off ist nicht gleichbedeutend mit Power-Off oder SMU-Shutdown. Die SMU bleibt eingeschaltet, die Regelung und Messung können weiterhin vorbereitet oder aktiv sein. Der Ausgang wird jedoch in einen definierten sicheren Zustand gebracht.
+Output-Off ist nicht gleichbedeutend mit Power-Off oder SMU-Shutdown. Die SMU bleibt eingeschaltet, die Regelung und Messung kÃ¶nnen weiterhin vorbereitet oder aktiv sein. Der Ausgang wird jedoch in einen definierten sicheren Zustand gebracht.
 
 Es werden drei Output-Off-Modes vorgesehen:
 
 | Mode      | Hardware-Verhalten                                                    | Ziel                          |
 | --------- | --------------------------------------------------------------------- | ----------------------------- |
 | `Z-HIGH`  | Ausgang wird hochohmig geschaltet, Ausgangsrelais offen, Z-HIGH aktiv | DUT sicher trennen            |
-| `ZERO`    | Ausgang bleibt verbunden, Sollwert wird aktiv auf 0 V / 0 A geregelt  | DUT definiert auf Null führen |
+| `ZERO`    | Ausgang bleibt verbunden, Sollwert wird aktiv auf 0 V / 0 A geregelt  | DUT definiert auf Null fÃ¼hren |
 | `STANDBY` | Endstufe/Regler deaktiviert, DAC auf Safe-Wert, Ausgang nicht aktiv   | interner Ruhezustand          |
 
 ### Z-HIGH
@@ -115,11 +115,11 @@ Es werden drei Output-Off-Modes vorgesehen:
 
 Hardware-Verhalten:
 
-- Ausgangsrelais öffnen
+- Ausgangsrelais Ã¶ffnen
 - Z-HIGH-Schalter aktivieren
 - FORCE-Ausgang hochohmig
 - DAC auf sicheren Wert setzen
-- Integratoren halten oder zurücksetzen
+- Integratoren halten oder zurÃ¼cksetzen
 - keine aktive Energieabgabe an den DUT
 
 Dieser Zustand wird verwendet bei:
@@ -143,7 +143,7 @@ Hardware-Verhalten:
 - Limits bleiben aktiv
 - Ausgang wird kontrolliert gegen 0 V / 0 A geregelt
 
-Wichtig: `ZERO` ist kein vollständig sicherer Trennzustand. Bei unbekanntem DUT, externer Energiequelle oder Fehlerzustand ist `Z-HIGH` zu verwenden.
+Wichtig: `ZERO` ist kein vollstÃ¤ndig sicherer Trennzustand. Bei unbekanntem DUT, externer Energiequelle oder Fehlerzustand ist `Z-HIGH` zu verwenden.
 
 ### STANDBY
 
@@ -157,7 +157,7 @@ Hardware-Verhalten:
 - Ausgang nicht aktiv
 - Z-HIGH je nach Sicherheitsanforderung aktiv
 
-Für V1 kann `STANDBY` zunächst intern bleiben. Sichtbar für den Benutzer sind zuerst `Z-HIGH` und optional `ZERO`.
+FÃ¼r V1 kann `STANDBY` zunÃ¤chst intern bleiben. Sichtbar fÃ¼r den Benutzer sind zuerst `Z-HIGH` und optional `ZERO`.
 
 ## State Ownership
 
@@ -217,19 +217,19 @@ Für V1 kann `STANDBY` zunächst intern bleiben. Sichtbar für den Benutzer sind
 - GUI panels must not save or restore persistent domain settings directly.
 - Other frontends, such as SCPI, must use the same system-level persistence rules.
 - Domain changes mark persistent settings as dirty.
-- Dirty settings are saved only after 30 seconds without further persistent setting changes.
+- User decision, 28.11.2026: confirmed persistent changes are saved immediately by the next main-loop service after input dispatch. Live slider changes defer writes through SystemClass BeginSettingsEdit/EndSettingsEdit until release; unchanged values do not write. A 30-second delay applies only to retries after a storage error.
 - Number pad editing must not mark settings dirty while text is being edited; only accepted values written to `SystemClass` may mark settings dirty.
 - Persistent storage should use versioning and validation, such as magic value, format version, and checksum or CRC.
 - Invalid, missing, or unsupported persisted settings must fall back to safe defaults.
 
-## Output-Bedienung an der Frontplatte – 19.11.2026
+## Output-Bedienung an der Frontplatte â€“ 19.11.2026
 
-Ein physischer Taster mit LED übernimmt Output ON/OFF unabhängig von der angezeigten GUI-Seite. Ein dauerhaft sichtbarer GUI-Schalter ist nicht mehr erforderlich. Der Taster muss Zustandsänderungen über SystemClass auslösen; die LED-Anzeige wird aus dem dort verwalteten Ausgangszustand abgeleitet. Konkrete Verdrahtung und LED-Signalisierung sind noch festzulegen.
+Ein physischer Taster mit LED Ã¼bernimmt Output ON/OFF unabhÃ¤ngig von der angezeigten GUI-Seite. Ein dauerhaft sichtbarer GUI-Schalter ist nicht mehr erforderlich. Der Taster muss ZustandsÃ¤nderungen Ã¼ber SystemClass auslÃ¶sen; die LED-Anzeige wird aus dem dort verwalteten Ausgangszustand abgeleitet. Konkrete Verdrahtung und LED-Signalisierung sind noch festzulegen.
 
 
-### Vorläufiger Simulationsbetrieb – 20.11.2026
+### VorlÃ¤ufiger Simulationsbetrieb â€“ 20.11.2026
 
-Die ON/OFF-Schalter auf Haupt- und Trace-Seite sind entfernt. Für die GUI-Entwicklung startet der simulierte Ausgang immer auf ON (`System.SetOutputOn(true)` im Setup). Die spätere Bedienung erfolgt über den Frontplattentaster mit LED; die vorgesehenen Output-Off-Zustände für die reale Hardware bleiben bestehen.
+Die ON/OFF-Schalter auf Haupt- und Trace-Seite sind entfernt. FÃ¼r die GUI-Entwicklung startet der simulierte Ausgang immer auf ON (`System.SetOutputOn(true)` im Setup). Die spÃ¤tere Bedienung erfolgt Ã¼ber den Frontplattentaster mit LED; die vorgesehenen Output-Off-ZustÃ¤nde fÃ¼r die reale Hardware bleiben bestehen.
 
 
 ## GUI-Aufteilung ab 20.11.2026
@@ -256,159 +256,159 @@ Die MENU-Seite definiert sechs Gruppen. TRIGGER und SCRIPTS bleiben vorerst ausg
 
 ## Graph-Auswertung - 22.11.2026
 
-Die Vollbild-Graph-Seite liest ausschliesslich zeitgestempelte BufferSamples aus SystemClass.Buffer. V/I/P/R stammen aus demselben gespeicherten Sample; I-V verknuepft V und I desselben Zeitpunkts. GraphState verwaltet nur Praesentationszustand (sichtbare Kurven, Achsen, Cursor, Darstellungsart), keine Kopien von SMU-Einstellungen. Einzige Domain-Mutation der Graph-Seite ist das ausdrueckliche Loeschen ueber ClearMeasurementBuffer. Triggersteuerung ist noch nicht implementiert und als Platzhalter markiert. Der 1024-Punkte-Ringpuffer bleibt die einzige Datenquelle; Details stehen in ux.md.
+Die Vollbild-Graph-Seite liest ausschliesslich zeitgestempelte BufferSamples aus SystemClass.Buffer. V/I/P/R stammen aus demselben gespeicherten Sample; I-V verknuepft V und I desselben Zeitpunkts. GraphState verwaltet nur Praesentationszustand (sichtbare Kurven, Achsen, Cursor, Darstellungsart), keine Kopien von SMU-Einstellungen. Einzige Domain-Mutation der Graph-Seite ist das ausdrueckliche Loeschen ueber ClearMeasurementBuffer. Die zentrale Triggersteuerung (AUTO/MANUAL/TIMER) wird unter MENU > Measure > Trigger bedient; siehe Trigger.md. Der 1024-Punkte-Ringpuffer bleibt die einzige Datenquelle; Details stehen in ux.md.
 
 Grafik-Frame-Steuerung: GDClass.BeginFrame prueft den EVE-Coprozessorstatus, bevor ein neuer Frame gesendet wird. Solange der vorherige Frame bearbeitet wird, laeuft die Hauptschleife inklusive Eingabe und System.Execute weiter. Gemeldete Coprozessorfehler werden durch die EVE-Recovery behandelt und mit der Displaylistenlaenge auf Serial protokolliert. Der I-V-/Zeit-Wechsel ist per Host-Test ueber 500 Zyklen geprueft; eine Hardwarebestaetigung des gemeldeten Stillstands steht aus.
 
 
 ### Beeper-Zeitsteuerung (2026-11-22)
-- Der aktive Beeper an GP9 wird weiterhin über einen statischen GPIO-Pegel angesteuert (keine tone-Frequenzerzeugung).
-- BeeperClass verwendet mbed::Timeout zum Abschalten per Interrupt; die Hauptschleife muss keinen Update-Aufruf mehr ausführen. Klick: 20 ms, Fehler: 80 ms.
-- Ein neuer Beep startet seine Laufzeit neu. Stop und Beep(0) löschen den Timer und schalten sofort aus. Timer-Neustart und Stop sind gegen den Interrupt geschützt; der Callback schreibt nur den bereits initialisierten GPIO und den Aktivzustand.
-- GUI-/SPI-Zeichenzeiten verlängern den Ton nicht mehr durch ausbleibendes Polling. Lange global gesperrte Interrupts können die Abschaltung weiterhin verzögern.
+- Der aktive Beeper an GP9 wird weiterhin Ã¼ber einen statischen GPIO-Pegel angesteuert (keine tone-Frequenzerzeugung).
+- BeeperClass verwendet mbed::Timeout zum Abschalten per Interrupt; die Hauptschleife muss keinen Update-Aufruf mehr ausfÃ¼hren. Klick: 20 ms, Fehler: 80 ms.
+- Ein neuer Beep startet seine Laufzeit neu. Stop und Beep(0) lÃ¶schen den Timer und schalten sofort aus. Timer-Neustart und Stop sind gegen den Interrupt geschÃ¼tzt; der Callback schreibt nur den bereits initialisierten GPIO und den Aktivzustand.
+- GUI-/SPI-Zeichenzeiten verlÃ¤ngern den Ton nicht mehr durch ausbleibendes Polling. Lange global gesperrte Interrupts kÃ¶nnen die Abschaltung weiterhin verzÃ¶gern.
 
 
 ### Gemeinsame Graph-Einstellungen (2026-11-22)
-- SystemClass besitzt GraphSettings (Core/GraphSettings.h). Aktuell enthält dies GraphStyle mit stabilen Werten Lines=0, Points=1, Both=2.
-- MENU → Graph → Data ändert die Darstellung über SetGraphStyle; GraphPage und MainPage/GraphPanel lesen denselben Wert direkt über GetGraphSettings(). Keine lokale Kopie in GraphState.
-- Buffer-Löschen und Navigation ändern diese Einstellung nicht. System.Reset setzt den Standard Lines. Speicherung im Flash ist noch nicht implementiert; die zentrale, UI-unabhängige Struktur ist für eine spätere versionierte Speicherung vorgesehen.
-- Zoom/Achsenausschnitt bleibt je Ansicht lokaler Präsentationszustand.
+- SystemClass besitzt GraphSettings (Core/GraphSettings.h). Aktuell enthÃ¤lt dies GraphStyle mit stabilen Werten Lines=0, Points=1, Both=2.
+- MENU â†’ Graph â†’ Data Ã¤ndert die Darstellung Ã¼ber SetGraphStyle; GraphPage und MainPage/GraphPanel lesen denselben Wert direkt Ã¼ber GetGraphSettings(). Keine lokale Kopie in GraphState.
+- Buffer-LÃ¶schen und Navigation Ã¤ndern diese Einstellung nicht. System.Reset setzt den Standard Lines. Speicherung im Flash ist noch nicht implementiert; die zentrale, UI-unabhÃ¤ngige Struktur ist fÃ¼r eine spÃ¤tere versionierte Speicherung vorgesehen.
+- Zoom/Achsenausschnitt bleibt je Ansicht lokaler PrÃ¤sentationszustand.
 
 
 ### Histogramm (2026-11-22)
-- SystemClass besitzt die zentralen HistogramSettings: Messgröße (BufferQuantity), Quelle aktiv/entfernt, 1–64 reguläre Klassen, Grenzen, Methode und feste Y-Obergrenze. SetHistogramSettings validiert Änderungen atomar. Noch keine Flash-Speicherung.
-- CalculateHistogram ist unabhängig von der GUI. Es berechnet aus dem aktuellen Ringpuffer gleich breite Klassen, darunter eine Unterlaufklasse und darüber eine Überlaufklasse. Reguläre Intervalle sind [Untergrenze, Obergrenze); die letzte Klasse schließt das globale Maximum ein. Nichtendliche Werte und ungültige Widerstandswerte werden gezählt, aber nicht einsortiert.
-- Implementierte A-SMU-Methoden: Auto Bin passt X an die Datenextrema an (mit Schutzspanne für identische Werte) und Y an die höchste Klasse. Fit behält X-Grenzen und Klassenanzahl und passt nur Y an. Off hält X und Y fest; höhere Balken werden geclippt. SmartScale wählt Auto Bin, wenn Daten außerhalb der Grenzen liegen oder weniger als ein Viertel der eingestellten X-Spanne belegen, sonst Fit. Dies ist unsere definierte Auswahlregel, keine behauptete Nachbildung eines proprietären Keithley-Algorithmus.
-- AUTO SCALE aktiviert SmartScale. Manuell eingegebene Grenzen wechseln zu Fit; eine manuelle Y-Obergrenze wechselt zu Off. Alle Methoden verwenden die vom Nutzer gewählte Klassenanzahl; Änderungen führen zur Neuberechnung aus dem Puffer.
-- Datenquelle ist derzeit ausschließlich der existierende Active Buffer; auswählbar sind V/I/P/R. Remove blendet die Quelle aus, CLEAR BUFFER löscht den gemeinsamen Messpuffer und betrifft auch Graph/Statistik. Ausgangszustand wird nicht verändert.
+- SystemClass besitzt die zentralen HistogramSettings: MessgrÃ¶ÃŸe (BufferQuantity), Quelle aktiv/entfernt, 1â€“64 regulÃ¤re Klassen, Grenzen, Methode und feste Y-Obergrenze. SetHistogramSettings validiert Ã„nderungen atomar. Noch keine Flash-Speicherung.
+- CalculateHistogram ist unabhÃ¤ngig von der GUI. Es berechnet aus dem aktuellen Ringpuffer gleich breite Klassen, darunter eine Unterlaufklasse und darÃ¼ber eine Ãœberlaufklasse. RegulÃ¤re Intervalle sind [Untergrenze, Obergrenze); die letzte Klasse schlieÃŸt das globale Maximum ein. Nichtendliche Werte und ungÃ¼ltige Widerstandswerte werden gezÃ¤hlt, aber nicht einsortiert.
+- Implementierte A-SMU-Methoden: Auto Bin passt X an die Datenextrema an (mit Schutzspanne fÃ¼r identische Werte) und Y an die hÃ¶chste Klasse. Fit behÃ¤lt X-Grenzen und Klassenanzahl und passt nur Y an. Off hÃ¤lt X und Y fest; hÃ¶here Balken werden geclippt. SmartScale wÃ¤hlt Auto Bin, wenn Daten auÃŸerhalb der Grenzen liegen oder weniger als ein Viertel der eingestellten X-Spanne belegen, sonst Fit. Dies ist unsere definierte Auswahlregel, keine behauptete Nachbildung eines proprietÃ¤ren Keithley-Algorithmus.
+- AUTO SCALE aktiviert SmartScale. Manuell eingegebene Grenzen wechseln zu Fit; eine manuelle Y-Obergrenze wechselt zu Off. Alle Methoden verwenden die vom Nutzer gewÃ¤hlte Klassenanzahl; Ã„nderungen fÃ¼hren zur Neuberechnung aus dem Puffer.
+- Datenquelle ist derzeit ausschlieÃŸlich der existierende Active Buffer; auswÃ¤hlbar sind V/I/P/R. Remove blendet die Quelle aus, CLEAR BUFFER lÃ¶scht den gemeinsamen Messpuffer und betrifft auch Graph/Statistik. Ausgangszustand wird nicht verÃ¤ndert.
 
 
 ### Reading Table (2026-11-22)
-- Die Reading Table liest denselben aktiven Messpuffer wie Graph, Histogramm und Statistik. Alle vier Messgrößen V/I/P/R stammen aus den gespeicherten BufferSamples; keine erneute Berechnung aus aktuellen Ausgangseinstellungen.
-- BufferClass führt eine Gesamtzahl der seit Reset hinzugefügten Samples und den ersten Zeitstempel. Damit bleiben die angezeigten Messpunktindizes auch beim Überschreiben des Ringpuffers fortlaufend. ClearMeasurementBuffer setzt diese Metadaten zurück.
-- ReadingTableState hält eine lokale Momentaufnahme für Präsentation und Auswahl (maximal 1024 Samples). LIVE aktualisiert sie und zeigt die letzte Seite; HOLD, Blättern oder Antippen eines Messpunkts friert sie ein. Die Messwerterfassung läuft unabhängig weiter. Auch ein zwischenzeitliches Löschen des echten Puffers verändert die gehaltene Ansicht nicht; LIVE übernimmt wieder den aktuellen Puffer.
+- Die Reading Table liest denselben aktiven Messpuffer wie Graph, Histogramm und Statistik. Alle vier MessgrÃ¶ÃŸen V/I/P/R stammen aus den gespeicherten BufferSamples; keine erneute Berechnung aus aktuellen Ausgangseinstellungen.
+- BufferClass fÃ¼hrt eine Gesamtzahl der seit Reset hinzugefÃ¼gten Samples und den ersten Zeitstempel. Damit bleiben die angezeigten Messpunktindizes auch beim Ãœberschreiben des Ringpuffers fortlaufend. ClearMeasurementBuffer setzt diese Metadaten zurÃ¼ck.
+- ReadingTableState hÃ¤lt eine lokale Momentaufnahme fÃ¼r PrÃ¤sentation und Auswahl (maximal 1024 Samples). LIVE aktualisiert sie und zeigt die letzte Seite; HOLD, BlÃ¤ttern oder Antippen eines Messpunkts friert sie ein. Die Messwerterfassung lÃ¤uft unabhÃ¤ngig weiter. Auch ein zwischenzeitliches LÃ¶schen des echten Puffers verÃ¤ndert die gehaltene Ansicht nicht; LIVE Ã¼bernimmt wieder den aktuellen Puffer.
 - Zeitangaben sind relative Millisekunden seit Pufferstart, keine Kalenderzeit. Historische Source-Sollwerte werden derzeit nicht aufgezeichnet und daher nicht als eigene Source-Spalte dargestellt. Die Vorschau liest die zentrale GraphStyle-Einstellung.
 
 
-## Hardware-Layer und statische Simulation – 22.11.2026
-Diese Festlegung ersetzt die frühere sinusförmige Demo-Simulation.
+## Hardware-Layer und statische Simulation â€“ 22.11.2026
+Diese Festlegung ersetzt die frÃ¼here sinusfÃ¶rmige Demo-Simulation.
 
-- `Core/Hardware/HardwareBackend.h` definiert `Hardware::Backend` mit `Apply(Request)` und `Read(now, Measurement&)`. Request enthält Spannungssollwert, Betrag der Strom-Compliance, Spannungs-/Strommessbereich, Ausgangsanforderung und Betriebsart. Ein späterer ADC-Treiber darf `false` liefern, solange noch kein vollständiger Datensatz vorliegt. Der Zeitparameter lässt auch zustandsbehaftete dynamische Modelle zu.
-- `SimulationBackend` berechnet idealen Spannungsbetrieb mit RESISTOR/OPEN/SHORT. CV: U=Sollwert, I=U/R. Bei Überschreitung der Compliance: symmetrisch begrenzter Strom und U=I·R. OPEN: I=0; SHORT: U=0 und Strom mit Vorzeichen des Sollwerts bis zur Compliance. Bei Sollwert null fließt auch im Kurzschluss kein Strom. OUTPUT OFF liefert ohne externe Quelle U=I=0. Keine künstliche Welligkeit und kein Ersatzwert für einen Null-Sollwert.
-- `Hardware::Measurement` ist gleichzeitig `BufferSample`: Zeitstempel, U/I/P/R, Widerstandsgültigkeit, CV/CC/OFF, tatsächlicher Ausgangsstatus, getrennte Spannungs-/Strom-Overrange-Bits und Fehlercode. Die Statusbytes nutzen bisheriges Alignment-Padding; ein Sample bleibt 24 Byte groß. Leistung und Widerstand entstehen im Hardware-Layer.
-- SystemClass besitzt Backend, SimulationSettings und den aktuellen gemeinsamen Messdatensatz. MainPage liest diesen Datensatz; der Ringpuffer übernimmt ihn unverändert für Graph, Histogramm, Statistik und Reading Table. Die noch vorhandenen einzelnen Messwert-Setter dienen nur der alten Host-Test-Injektion; Produktions-Erfassung erfolgt atomar über das Backend.
-- Erfassung alle 100 ms; Änderungen an Last, Sollwert, Compliance, Ausgang oder Bereichen lösen im nächsten Execute-Aufruf eine sofortige Aktualisierung aus. Fehlerhafte Backend-Samples bleiben mit Fehlerstatus im Puffer; Graph/Histogramm/Statistik überspringen sie und Reading Table zeigt Striche. Ohne Backend werden keine Messpunkte erfunden.
-- Simulationslast und Verfügbarkeitsmasken liegen zentral in SystemClass. Standardlast: 1 kOhm, alle Bereiche verfügbar. Positive endliche Widerstände sind erlaubt; die GUI-Einheit ändert nur Ein-/Ausgabe. Keine Flash-Persistenz.
-- Verfügbare Bereiche: ±5/±30 V sowie ±10 µA/±1 mA/±100 mA/±1 A. Aktive Bereiche können nicht deaktiviert werden. Setter, AUTO-Auswahl und Widerstandspresets dürfen keine deaktivierten Bereiche auswählen. Die normalen Geräteseiten wählen weiterhin aktive Bereiche.
-- Strom-Compliance ist jetzt unabhängig vom Strommessbereich (0 bis 1 A). Ein kleinerer Messbereich löscht oder reduziert die Compliance nicht. OVERRANGE ist ein Status und verändert die erzeugten Werte nicht. Dies ersetzt die frühere Kopplung von CurrentLimitMax an den Messbereich.
-- Backend-Wechsel: zunächst OFF an den bisherigen Treiber, dann Backend lösen/wechseln. SIM OFF bedeutet derzeit NO HARDWARE und OUTPUT OFF; ein reales Backend existiert noch nicht. Beim Aktivieren von SIM wird nach dem Wechsel der simulierte Ausgang gemäß aktuellem Entwicklungsbetrieb wieder eingeschaltet. Es wird kein realer Ausgang aktiviert.
-- Die Simulation unterstützt zunächst nur Spannungsquellenbetrieb. Source Current meldet MODE UNSUPPORTED und einen tatsächlich ausgeschalteten Ausgang; es wird kein Stromquellenmodell vorgetäuscht.
-- Host-Tests: 5 V/20 mA bei 1 kOhm, 100 Ohm, OPEN, SHORT; CV/CC-Grenze, negative/Null-Sollwerte, Null-Compliance, OFF, NaN/Inf, sehr kleine/große Lasten, Overrange ohne Begrenzungsänderung, Bereichsmasken, gemeinsame Samples, Zeitstempelüberlauf und Backend-Wechsel.
-
-
-### Simulationsrauschen – 22.11.2026
-Die Simulation enthält jetzt gleichverteiltes relatives Messrauschen von ±0,01 % für Spannung und Strom mit getrennten Pseudozufallsfolgen. Es wird nach dem idealen Last-/Compliance-Modell aufgebracht; CV/CC wird weiterhin vom idealen Modell bestimmt. Die gemessenen Werte können deshalb geringfügig über Sollwert oder Compliance liegen. Leistung und Widerstand werden aus den verrauschten U/I-Werten berechnet; OVERRANGE bezieht sich ebenfalls auf die verrauschten Messwerte. Nullwerte bleiben null (auch OPEN-Strom, SHORT-Spannung und OUTPUT OFF).
-
-Die Rauschwerte werden aus Zeitstempel und Kanal abgeleitet: Wiederholte Reads desselben Zeitpunkts bei AUTO-Range liefern identisches Rauschen. Kein zusätzlicher Rauschpuffer oder Zufallsgeneratorzustand; die Messkadenz bleibt unverändert. Gemeinsamer Messdatensatz für Anzeige und Auswertungen. ±0,01 % bezeichnet die Amplitudengrenze relativ zum Messwert, nicht zum Messbereich und nicht den RMS-Wert.
+- `Core/Hardware/HardwareBackend.h` definiert `Hardware::Backend` mit `Apply(Request)` und `Read(now, Measurement&)`. Request enthÃ¤lt Spannungssollwert, Betrag der Strom-Compliance, Spannungs-/Strommessbereich, Ausgangsanforderung und Betriebsart. Ein spÃ¤terer ADC-Treiber darf `false` liefern, solange noch kein vollstÃ¤ndiger Datensatz vorliegt. Der Zeitparameter lÃ¤sst auch zustandsbehaftete dynamische Modelle zu.
+- `SimulationBackend` berechnet idealen Spannungsbetrieb mit RESISTOR/OPEN/SHORT. CV: U=Sollwert, I=U/R. Bei Ãœberschreitung der Compliance: symmetrisch begrenzter Strom und U=IÂ·R. OPEN: I=0; SHORT: U=0 und Strom mit Vorzeichen des Sollwerts bis zur Compliance. Bei Sollwert null flieÃŸt auch im Kurzschluss kein Strom. OUTPUT OFF liefert ohne externe Quelle U=I=0. Keine kÃ¼nstliche Welligkeit und kein Ersatzwert fÃ¼r einen Null-Sollwert.
+- `Hardware::Measurement` ist gleichzeitig `BufferSample`: Zeitstempel, U/I/P/R, WiderstandsgÃ¼ltigkeit, CV/CC/OFF, tatsÃ¤chlicher Ausgangsstatus, getrennte Spannungs-/Strom-Overrange-Bits und Fehlercode. Die Statusbytes nutzen bisheriges Alignment-Padding; ein Sample bleibt 24 Byte groÃŸ. Leistung und Widerstand entstehen im Hardware-Layer.
+- SystemClass besitzt Backend, SimulationSettings und den aktuellen gemeinsamen Messdatensatz. MainPage liest diesen Datensatz; der Ringpuffer Ã¼bernimmt ihn unverÃ¤ndert fÃ¼r Graph, Histogramm, Statistik und Reading Table. Die noch vorhandenen einzelnen Messwert-Setter dienen nur der alten Host-Test-Injektion; Produktions-Erfassung erfolgt atomar Ã¼ber das Backend.
+- Erfassung alle 100 ms; Ã„nderungen an Last, Sollwert, Compliance, Ausgang oder Bereichen lÃ¶sen im nÃ¤chsten Execute-Aufruf eine sofortige Aktualisierung aus. Fehlerhafte Backend-Samples bleiben mit Fehlerstatus im Puffer; Graph/Histogramm/Statistik Ã¼berspringen sie und Reading Table zeigt Striche. Ohne Backend werden keine Messpunkte erfunden.
+- Simulationslast und VerfÃ¼gbarkeitsmasken liegen zentral in SystemClass. Standardlast: 1 kOhm, alle Bereiche verfÃ¼gbar. Positive endliche WiderstÃ¤nde sind erlaubt; die GUI-Einheit Ã¤ndert nur Ein-/Ausgabe. Keine Flash-Persistenz.
+- VerfÃ¼gbare Bereiche: Â±5/Â±30 V sowie Â±10 ÂµA/Â±1 mA/Â±100 mA/Â±1 A. Aktive Bereiche kÃ¶nnen nicht deaktiviert werden. Setter, AUTO-Auswahl und Widerstandspresets dÃ¼rfen keine deaktivierten Bereiche auswÃ¤hlen. Die normalen GerÃ¤teseiten wÃ¤hlen weiterhin aktive Bereiche.
+- Strom-Compliance ist jetzt unabhÃ¤ngig vom Strommessbereich (0 bis 1 A). Ein kleinerer Messbereich lÃ¶scht oder reduziert die Compliance nicht. OVERRANGE ist ein Status und verÃ¤ndert die erzeugten Werte nicht. Dies ersetzt die frÃ¼here Kopplung von CurrentLimitMax an den Messbereich.
+- Backend-Wechsel: zunÃ¤chst OFF an den bisherigen Treiber, dann Backend lÃ¶sen/wechseln. SIM OFF bedeutet derzeit NO HARDWARE und OUTPUT OFF; ein reales Backend existiert noch nicht. Beim Aktivieren von SIM wird nach dem Wechsel der simulierte Ausgang gemÃ¤ÃŸ aktuellem Entwicklungsbetrieb wieder eingeschaltet. Es wird kein realer Ausgang aktiviert.
+- Die Simulation unterstuetzt Spannungs- und Stromquelle mit dem jeweiligen Compliance-Limit; siehe [Sweep.md](Sweep.md).
+- Host-Tests: 5 V/20 mA bei 1 kOhm, 100 Ohm, OPEN, SHORT; CV/CC-Grenze, negative/Null-Sollwerte, Null-Compliance, OFF, NaN/Inf, sehr kleine/groÃŸe Lasten, Overrange ohne BegrenzungsÃ¤nderung, Bereichsmasken, gemeinsame Samples, ZeitstempelÃ¼berlauf und Backend-Wechsel.
 
 
-### Stabile Zeitkurven bei laufender Erfassung – 22.11.2026
-Fehlerkorrektur: Die bisherige Min/Max-Verdichtung teilte alle sichtbaren Samples bei jedem Frame neu in bis zu 32 gleich große Gruppen nach Sampleanzahl ein. Ab dem 33. Punkt konnten dadurch ältere Spitzen verschwinden oder anders verbunden werden, obwohl die gespeicherten Daten unverändert waren.
+### Simulationsrauschen â€“ 22.11.2026
+Die Simulation enthÃ¤lt jetzt gleichverteiltes relatives Messrauschen von Â±0,01 % fÃ¼r Spannung und Strom mit getrennten Pseudozufallsfolgen. Es wird nach dem idealen Last-/Compliance-Modell aufgebracht; CV/CC wird weiterhin vom idealen Modell bestimmt. Die gemessenen Werte kÃ¶nnen deshalb geringfÃ¼gig Ã¼ber Sollwert oder Compliance liegen. Leistung und Widerstand werden aus den verrauschten U/I-Werten berechnet; OVERRANGE bezieht sich ebenfalls auf die verrauschten Messwerte. Nullwerte bleiben null (auch OPEN-Strom, SHORT-Spannung und OUTPUT OFF).
 
-Zeitkurven verwenden jetzt feste Zeitintervalle innerhalb des aktuellen X-Achsenausschnitts. Bei unveränderter X-Achse ändern angehängte Messpunkte keine bereits abgeschlossenen Intervalle. Das noch offene Intervall darf sich ergänzen; bei Scrollen/Zoom oder automatisch wachsender Gesamthistorie wird der veränderte Ausschnitt neu abgebildet. Min/Max, Datenlücken und Nachbarpunkte zum Clipping bleiben erhalten. Maximal 66 Zeichenpunkte bei 32 Intervallen, weiterhin unter dem vorhandenen 96-Punkte-Limit; keine zusätzlichen dauerhaften RAM-Puffer. I-V behält die chronologische Gruppierung, weil Spannung dort nicht monoton sein muss.
-
-Regression: Neun Sekunden echte Simulationsdaten werden schrittweise angehängt; bisherige Buffer-Samples und die Zeichenpunkte abgeschlossener Zeitintervalle werden vor/nach jedem neuen Sample verglichen. Der Test schlug mit der alten Gruppierung fehl und besteht mit der Korrektur.
+Die Rauschwerte werden aus Zeitstempel und Kanal abgeleitet: Wiederholte Reads desselben Zeitpunkts bei AUTO-Range liefern identisches Rauschen. Kein zusÃ¤tzlicher Rauschpuffer oder Zufallsgeneratorzustand; die Messkadenz bleibt unverÃ¤ndert. Gemeinsamer Messdatensatz fÃ¼r Anzeige und Auswertungen. Â±0,01 % bezeichnet die Amplitudengrenze relativ zum Messwert, nicht zum Messbereich und nicht den RMS-Wert.
 
 
-### Full buffer als Standard und ruhige Achsen – 22.11.2026
-MainPage und MENU/Graph starten jetzt mit Full buffer. Die Zeitachse zeigt den vorhandenen Verlauf und erweitert ihre Spanne in 1/2/5-Stufen (standardmäßig mindestens 10 s, danach 20/50/100 s). Der linke Rand bleibt beim ersten erhaltenen Messpunkt; nach Überschreiben des Ringpuffers rückt dieser weiterhin vor. Unter SCALE heißt die bisherige Window-Einstellung in Full buffer nun Min span.
+### Stabile Zeitkurven bei laufender Erfassung â€“ 22.11.2026
+Fehlerkorrektur: Die bisherige Min/Max-Verdichtung teilte alle sichtbaren Samples bei jedem Frame neu in bis zu 32 gleich groÃŸe Gruppen nach Sampleanzahl ein. Ab dem 33. Punkt konnten dadurch Ã¤ltere Spitzen verschwinden oder anders verbunden werden, obwohl die gespeicherten Daten unverÃ¤ndert waren.
 
-Ursache des verbleibenden Kurvenwanderns: Die zuvor korrigierten Zeitintervalle waren nur bei unveränderter X-Achse stabil. Full buffer passte deren Breite bisher bei jedem neuen Sample an. Stufenweise Erweiterung verhindert dieses ständige Umgruppieren. Bei einem tatsächlichen Wechsel der Zeitspanne wird die Kurve neu skaliert und verdichtet; dies ist keine Änderung an den Messwerten.
+Zeitkurven verwenden jetzt feste Zeitintervalle innerhalb des aktuellen X-Achsenausschnitts. Bei unverÃ¤nderter X-Achse Ã¤ndern angehÃ¤ngte Messpunkte keine bereits abgeschlossenen Intervalle. Das noch offene Intervall darf sich ergÃ¤nzen; bei Scrollen/Zoom oder automatisch wachsender Gesamthistorie wird der verÃ¤nderte Ausschnitt neu abgebildet. Min/Max, DatenlÃ¼cken und Nachbarpunkte zum Clipping bleiben erhalten. Maximal 66 Zeichenpunkte bei 32 Intervallen, weiterhin unter dem vorhandenen 96-Punkte-Limit; keine zusÃ¤tzlichen dauerhaften RAM-Puffer. I-V behÃ¤lt die chronologische Gruppierung, weil Spannung dort nicht monoton sein muss.
 
-Automatische Y-Achsen behalten ihre Grenzen, solange neue Daten hineinpassen. Nur außerhalb liegende Werte erweitern die Grenzen mit Reserve. AUTO SCALE passt ausdrücklich erneut eng an die Daten an. Konstante Startdaten etablieren noch keine dauerhafte Rauschspanne. Manuelle Achsen bleiben unverändert. Die kleine Reading-Table-Vorschau überspannt weiterhin exakt ihre Daten, passend zur Auswahl per Antippen.
-
-Host-Regression prüft zusätzlich den Full-buffer-Standard, unveränderte alte Kurvenpunkte beim Anhängen zwischen 4 und 9 s, gleichbleibende Y-Achsen bei Werten innerhalb der Grenzen, Erweiterung bei Ausreißern und erneutes Einpassen mit AUTO SCALE.
+Regression: Neun Sekunden echte Simulationsdaten werden schrittweise angehÃ¤ngt; bisherige Buffer-Samples und die Zeichenpunkte abgeschlossener Zeitintervalle werden vor/nach jedem neuen Sample verglichen. Der Test schlug mit der alten Gruppierung fehl und besteht mit der Korrektur.
 
 
-### Schrittweise Zeitachse als Standard – 22.11.2026
-Ersetzt den zuletzt gewählten Full-buffer-Standard: Main und MENU/Graph starten mit Step scrolling, 10 s Fensterbreite und 2 s Schrittweite. Bis einschließlich t=10 s bleibt der Ausschnitt 0–10 s; der erste spätere Messwert verschiebt ihn auf 2–12 s, anschließend 4–14 s usw. Bei verzögerten Frames werden erforderliche Schritte direkt nachgeholt. Die X-Skalierung bleibt gleich.
+### Full buffer als Standard und ruhige Achsen â€“ 22.11.2026
+MainPage und MENU/Graph starten jetzt mit Full buffer. Die Zeitachse zeigt den vorhandenen Verlauf und erweitert ihre Spanne in 1/2/5-Stufen (standardmÃ¤ÃŸig mindestens 10 s, danach 20/50/100 s). Der linke Rand bleibt beim ersten erhaltenen Messpunkt; nach Ãœberschreiben des Ringpuffers rÃ¼ckt dieser weiterhin vor. Unter SCALE heiÃŸt die bisherige Window-Einstellung in Full buffer nun Min span.
 
-SCALE bietet weiterhin Full buffer als Alternative. Window bestimmt im Step-scrolling-Modus die Breite; die Schrittweite beträgt 20 % davon (5 s Fenster → 1 s Schritt). Manuelle Skalierung/Pan bleiben bis AUTO SCALE bestehen. Die ruhige Y-Automatik bleibt erhalten.
+Ursache des verbleibenden Kurvenwanderns: Die zuvor korrigierten Zeitintervalle waren nur bei unverÃ¤nderter X-Achse stabil. Full buffer passte deren Breite bisher bei jedem neuen Sample an. Stufenweise Erweiterung verhindert dieses stÃ¤ndige Umgruppieren. Bei einem tatsÃ¤chlichen Wechsel der Zeitspanne wird die Kurve neu skaliert und verdichtet; dies ist keine Ã„nderung an den Messwerten.
 
-Die Verdichtung verwendet jetzt am Zeitursprung ausgerichtete Intervalle, damit auch beim Fenstersprung Spitzen im überlappenden, vollständig sichtbaren Bereich gleich bleiben. Höchstens 33 Intervalle plus Clipping-Nachbarn (68 Punkte), weiterhin innerhalb des bestehenden 96-Punkte-Limits. Messpuffer und Erfassung werden nicht geändert.
+Automatische Y-Achsen behalten ihre Grenzen, solange neue Daten hineinpassen. Nur auÃŸerhalb liegende Werte erweitern die Grenzen mit Reserve. AUTO SCALE passt ausdrÃ¼cklich erneut eng an die Daten an. Konstante Startdaten etablieren noch keine dauerhafte Rauschspanne. Manuelle Achsen bleiben unverÃ¤ndert. Die kleine Reading-Table-Vorschau Ã¼berspannt weiterhin exakt ihre Daten, passend zur Auswahl per Antippen.
 
-
-### Kompakter Messpuffer: P/R dynamisch – 22.11.2026
-Ersetzt die bisherige Speicherung von Leistung und Widerstand: Hardware::Measurement / BufferSample enthält nur noch U, I, Zeitstempel, CV/CC, Ausgangs-/Overrange-Flags und Fehlerstatus. Größe jetzt 16 statt 24 Byte; der Ringpuffer mit unverändert 1024 Punkten benötigt 16 statt 24 KiB. Auch alle Sample-Kopien in den Ansichten sind entsprechend kleiner.
-
-GetPower() berechnet U·I und GetResistance() U/I bei Bedarf zentral im Hardware-Datentyp. Widerstandsgültigkeit wird ebenfalls abgeleitet (endliche Werte, |I| mindestens 1 nA, endlicher Quotient); ein eigener Gültigkeitswert wird nicht mehr gespeichert. Die Ansichten prüfen diese Gültigkeit und zeigen bei ungültigem R weiterhin Striche. Fehlerhafte Samples werden von den Auswertungen weiterhin ausgelassen.
-
-Main, Statistik, Graph, Histogramm, Simulation, Reading Table und XY-Vorschau verwenden dieselben dynamischen Berechnungen. Statistik wertet P/R weiterhin pro einzelnem Messpunkt aus, niemals aus gemittelten U/I-Werten. Unbenutzte SetPower/SetResistance und die bisherige Aktualisierung abgeleiteter Cache-Werte wurden entfernt. Keine Änderung an Messrate, Rauschen, Fensterbreite oder Ringpufferkapazität. Host-Tests prüfen 16-Byte-Layout, dynamische Werte nach U/I-Änderung, Null-/ungültige Ströme sowie alle bisherigen Auswertungen.
-
-Pico-Build nach dem Umbau: 158.132 statt 201.148 Byte statisch belegtes RAM (58,5 % statt 74,4 %). Ersparnis einschließlich aller Sample-Kopien: 43.016 Byte, rund 42 KiB. Build und Host-Tests erfolgreich.
+Host-Regression prÃ¼ft zusÃ¤tzlich den Full-buffer-Standard, unverÃ¤nderte alte Kurvenpunkte beim AnhÃ¤ngen zwischen 4 und 9 s, gleichbleibende Y-Achsen bei Werten innerhalb der Grenzen, Erweiterung bei AusreiÃŸern und erneutes Einpassen mit AUTO SCALE.
 
 
-### Standardfenster 100 Sekunden – 22.11.2026
-Der Standard für MainPage und MENU/Graph beträgt jetzt 100 s bei 10 Rasterteilungen, also 10 s/div. Step scrolling verschiebt weiterhin um 20 % der Fensterbreite: 0–100 s → 20–120 s → 40–140 s. Diese Vorgabe ersetzt das frühere 10-s-Standardfenster. Pufferkapazität (1024 Samples), Messrate und ruhige Y-Automatik bleiben unverändert.
+### Schrittweise Zeitachse als Standard â€“ 22.11.2026
+Ersetzt den zuletzt gewÃ¤hlten Full-buffer-Standard: Main und MENU/Graph starten mit Step scrolling, 10 s Fensterbreite und 2 s Schrittweite. Bis einschlieÃŸlich t=10 s bleibt der Ausschnitt 0â€“10 s; der erste spÃ¤tere Messwert verschiebt ihn auf 2â€“12 s, anschlieÃŸend 4â€“14 s usw. Bei verzÃ¶gerten Frames werden erforderliche Schritte direkt nachgeholt. Die X-Skalierung bleibt gleich.
+
+SCALE bietet weiterhin Full buffer als Alternative. Window bestimmt im Step-scrolling-Modus die Breite; die Schrittweite betrÃ¤gt 20 % davon (5 s Fenster â†’ 1 s Schritt). Manuelle Skalierung/Pan bleiben bis AUTO SCALE bestehen. Die ruhige Y-Automatik bleibt erhalten.
+
+Die Verdichtung verwendet jetzt am Zeitursprung ausgerichtete Intervalle, damit auch beim Fenstersprung Spitzen im Ã¼berlappenden, vollstÃ¤ndig sichtbaren Bereich gleich bleiben. HÃ¶chstens 33 Intervalle plus Clipping-Nachbarn (68 Punkte), weiterhin innerhalb des bestehenden 96-Punkte-Limits. Messpuffer und Erfassung werden nicht geÃ¤ndert.
 
 
-### Schrittweite genau eine Rasterteilung – 22.11.2026
-Nutzerkorrektur: Step scrolling verschiebt um genau Window / XDivisions, nicht mehr um 20 %. Beim Standardfenster 100 s mit 10 Rasterteilungen sind das 10 s: 0–100 → 10–110 → 20–120 s. Bei anderer Fensterbreite bleibt der Schritt ebenfalls genau eine Rasterteilung. Messrate, Puffer und Y-Automatik bleiben unverändert.
+### Kompakter Messpuffer: P/R dynamisch â€“ 22.11.2026
+Ersetzt die bisherige Speicherung von Leistung und Widerstand: Hardware::Measurement / BufferSample enthÃ¤lt nur noch U, I, Zeitstempel, CV/CC, Ausgangs-/Overrange-Flags und Fehlerstatus. GrÃ¶ÃŸe jetzt 16 statt 24 Byte; der Ringpuffer mit unverÃ¤ndert 1024 Punkten benÃ¶tigt 16 statt 24 KiB. Auch alle Sample-Kopien in den Ansichten sind entsprechend kleiner.
+
+GetPower() berechnet UÂ·I und GetResistance() U/I bei Bedarf zentral im Hardware-Datentyp. WiderstandsgÃ¼ltigkeit wird ebenfalls abgeleitet (endliche Werte, |I| mindestens 1 nA, endlicher Quotient); ein eigener GÃ¼ltigkeitswert wird nicht mehr gespeichert. Die Ansichten prÃ¼fen diese GÃ¼ltigkeit und zeigen bei ungÃ¼ltigem R weiterhin Striche. Fehlerhafte Samples werden von den Auswertungen weiterhin ausgelassen.
+
+Main, Statistik, Graph, Histogramm, Simulation, Reading Table und XY-Vorschau verwenden dieselben dynamischen Berechnungen. Statistik wertet P/R weiterhin pro einzelnem Messpunkt aus, niemals aus gemittelten U/I-Werten. Unbenutzte SetPower/SetResistance und die bisherige Aktualisierung abgeleiteter Cache-Werte wurden entfernt. Keine Ã„nderung an Messrate, Rauschen, Fensterbreite oder RingpufferkapazitÃ¤t. Host-Tests prÃ¼fen 16-Byte-Layout, dynamische Werte nach U/I-Ã„nderung, Null-/ungÃ¼ltige StrÃ¶me sowie alle bisherigen Auswertungen.
+
+Pico-Build nach dem Umbau: 158.132 statt 201.148 Byte statisch belegtes RAM (58,5 % statt 74,4 %). Ersparnis einschlieÃŸlich aller Sample-Kopien: 43.016 Byte, rund 42 KiB. Build und Host-Tests erfolgreich.
 
 
-### Vollständige Messpunkte als Pixelkurven – 22.11.2026
-Die starke 32-Intervall-Verdichtung führte bei 100 s Fensterbreite zu nur wenigen dargestellten Werten in den ersten 10 s. Main-Graph, MENU/Graph und Reading-Table-Vorschau verwenden jetzt GDClass::DrawPlotTrace mit einem generischen PlotPointSource. Alle gültigen Samples (maximal 1024) werden gelesen und direkt in ein einfarbiges 1-Bit-Pixelbild gezeichnet. Keine Min/Max-Auswahl in diesen drei Ansichten; nahe Punkte können aufgrund der Displayauflösung natürlich auf dieselbe Pixelspalte fallen. Line/Points/Both, Datenlücken und Clipping bleiben erhalten.
-
-PlotRaster enthält die wiederverwendbare, SMU-unabhängige Rasterisierung. GraphState::Trace liefert daraus nur Koordinaten und Gültigkeit aus den gespeicherten Daten. Das ältere MakePoints bleibt als begrenzte Hüllkurven-API erhalten, wird von den drei Ansichten aber nicht mehr verwendet. Drei bisherige PlotPoint-Arrays wurden entfernt.
-
-GDClass verwendet einen gemeinsamen 25.600-Byte-Arbeitspuffer, maximal vier Kurven pro Frame, Bitmap-Handles 16–19 und zwei wechselnde RAM_G-Bänke (je vier Slots à 25.600 Byte, insgesamt Adressen 0 bis exklusiv 204800). Der Modal-Snapshot ab 0x40000 und ROM-Font-Handles 1/2 bleiben frei. L1-Bitmaps werden per SRC_ALPHA / ONE_MINUS_SRC_ALPHA eingefärbt; Nullbits sind transparent. Der aktive Bildspeicher wird während des nächsten Frame-Aufbaus nicht überschrieben. Die Displayliste wächst nicht mehr mit der Messpunktzahl. Der Bildtransfer verursacht zusätzliche SPI-Zeit, besonders bei vier Kurven.
-
-Host-Tests prüfen alle 100 Punkte der ersten 10 s im Pixelbild, unveränderte Messdaten, Moduswahl, Clipping und Unterbrechungen durch ungültige Daten. EVE-Ausgabe, Farbkomposition und Touch-Reaktionszeit müssen nach Upload am Display geprüft werden.
+### Standardfenster 100 Sekunden â€“ 22.11.2026
+Der Standard fÃ¼r MainPage und MENU/Graph betrÃ¤gt jetzt 100 s bei 10 Rasterteilungen, also 10 s/div. Step scrolling verschiebt weiterhin um 20 % der Fensterbreite: 0â€“100 s â†’ 20â€“120 s â†’ 40â€“140 s. Diese Vorgabe ersetzt das frÃ¼here 10-s-Standardfenster. PufferkapazitÃ¤t (1024 Samples), Messrate und ruhige Y-Automatik bleiben unverÃ¤ndert.
 
 
-### L1-Transparenz korrigiert – 22.11.2026
-Die erste Bitmap-Version verwendete irrtümlich ONE/ONE-Blending und zeichnete dadurch eine gefüllte Fläche. FT813 L1 enthält ein Alpha-Bit und keine RGB-Farbbits. DrawPlotTrace verwendet jetzt SRC_ALPHA / ONE_MINUS_SRC_ALPHA: Nullbits erhalten Hintergrund und Raster, gesetzte Bits zeichnen die Kurvenfarbe. Quelle: FT81X Series Programmer Guide, BITMAP_LAYOUT-Formattabelle, https://brtchip.com/wp-content/uploads/Support/Documentation/Programming_Guides/ICs/EVE/FT81X_Series_Programmer_Guide.pdf . Die tatsächliche Ausgabe muss am Display nachgetestet werden.
+### Schrittweite genau eine Rasterteilung â€“ 22.11.2026
+Nutzerkorrektur: Step scrolling verschiebt um genau Window / XDivisions, nicht mehr um 20 %. Beim Standardfenster 100 s mit 10 Rasterteilungen sind das 10 s: 0â€“100 â†’ 10â€“110 â†’ 20â€“120 s. Bei anderer Fensterbreite bleibt der Schritt ebenfalls genau eine Rasterteilung. Messrate, Puffer und Y-Automatik bleiben unverÃ¤ndert.
 
 
-### Main-Diagramm ohne Verschieben – 22.11.2026
-Zusätzlich zum bereits deaktivierten Pinch-Zoom ist nun auch Ein-Finger-Pan im Main-Diagramm deaktiviert. Drags innerhalb der Plotfläche werden konsumiert und ändern weder Achsen noch Ansicht; sie gelten nicht als Tipp. Automatische Zeitfenstersprünge und Doppeltipp für AUTO SCALE bleiben erhalten. Die große MENU/Graph-Seite behält Zoom und Verschieben.
+### VollstÃ¤ndige Messpunkte als Pixelkurven â€“ 22.11.2026
+Die starke 32-Intervall-Verdichtung fÃ¼hrte bei 100 s Fensterbreite zu nur wenigen dargestellten Werten in den ersten 10 s. Main-Graph, MENU/Graph und Reading-Table-Vorschau verwenden jetzt GDClass::DrawPlotTrace mit einem generischen PlotPointSource. Alle gÃ¼ltigen Samples (maximal 1024) werden gelesen und direkt in ein einfarbiges 1-Bit-Pixelbild gezeichnet. Keine Min/Max-Auswahl in diesen drei Ansichten; nahe Punkte kÃ¶nnen aufgrund der DisplayauflÃ¶sung natÃ¼rlich auf dieselbe Pixelspalte fallen. Line/Points/Both, DatenlÃ¼cken und Clipping bleiben erhalten.
+
+PlotRaster enthÃ¤lt die wiederverwendbare, SMU-unabhÃ¤ngige Rasterisierung. GraphState::Trace liefert daraus nur Koordinaten und GÃ¼ltigkeit aus den gespeicherten Daten. Das Ã¤ltere MakePoints bleibt als begrenzte HÃ¼llkurven-API erhalten, wird von den drei Ansichten aber nicht mehr verwendet. Drei bisherige PlotPoint-Arrays wurden entfernt.
+
+GDClass verwendet einen gemeinsamen 25.600-Byte-Arbeitspuffer, maximal vier Kurven pro Frame, Bitmap-Handles 16â€“19 und zwei wechselnde RAM_G-BÃ¤nke (je vier Slots Ã  25.600 Byte, insgesamt Adressen 0 bis exklusiv 204800). Der Modal-Snapshot ab 0x40000 und ROM-Font-Handles 1/2 bleiben frei. L1-Bitmaps werden per SRC_ALPHA / ONE_MINUS_SRC_ALPHA eingefÃ¤rbt; Nullbits sind transparent. Der aktive Bildspeicher wird wÃ¤hrend des nÃ¤chsten Frame-Aufbaus nicht Ã¼berschrieben. Die Displayliste wÃ¤chst nicht mehr mit der Messpunktzahl. Der Bildtransfer verursacht zusÃ¤tzliche SPI-Zeit, besonders bei vier Kurven.
+
+Host-Tests prÃ¼fen alle 100 Punkte der ersten 10 s im Pixelbild, unverÃ¤nderte Messdaten, Moduswahl, Clipping und Unterbrechungen durch ungÃ¼ltige Daten. EVE-Ausgabe, Farbkomposition und Touch-Reaktionszeit mÃ¼ssen nach Upload am Display geprÃ¼ft werden.
 
 
-### Main-Slide über der Diagrammfläche wiederhergestellt – 22.11.2026
-Korrektur der Touch-Zuordnung: Horizontales Wischen über dem Main-Diagramm wechselt wieder Source/Statistics/Graph. Die Kurve selbst bleibt gegen Pan/Zoom gesperrt. SourcePanel übernimmt Swipes auch innerhalb der Plotfläche; kurze Taps gehen weiter an GraphPanel. Vertikale Bewegungen und abgebrochene Gesten wechseln keine Seite. Mehrfingerkontakte bleiben gesperrt.
+### L1-Transparenz korrigiert â€“ 22.11.2026
+Die erste Bitmap-Version verwendete irrtÃ¼mlich ONE/ONE-Blending und zeichnete dadurch eine gefÃ¼llte FlÃ¤che. FT813 L1 enthÃ¤lt ein Alpha-Bit und keine RGB-Farbbits. DrawPlotTrace verwendet jetzt SRC_ALPHA / ONE_MINUS_SRC_ALPHA: Nullbits erhalten Hintergrund und Raster, gesetzte Bits zeichnen die Kurvenfarbe. Quelle: FT81X Series Programmer Guide, BITMAP_LAYOUT-Formattabelle, https://brtchip.com/wp-content/uploads/Support/Documentation/Programming_Guides/ICs/EVE/FT81X_Series_Programmer_Guide.pdf . Die tatsÃ¤chliche Ausgabe muss am Display nachgetestet werden.
 
 
-### Lesbare Diagrammachsen – 22.11.2026
-Main und MENU/Graph beschriften die Zeitachse jetzt als MM:SS (100 s → 01:40). Minuten laufen über 59 hinaus; negative manuelle Ausschnitte erhalten ein Minuszeichen. Bei Beschriftungsabständen unter einer Sekunde kommen passend zum Zoom Nachkommastellen hinzu. I-V behält Spannungswerte auf X.
-
-Automatische Werteachsen werden auf 1/2/2,5/5-Schritte pro Dekade mit ausgerichtetem Startwert eingepasst. Die Beschriftung verwendet ein gemeinsames Engineering-Präfix pro Achse und zur Rasterweite passende Nachkommastellen statt pauschal vier signifikanter Stellen. So werden bei etwa 100 mV und ±0,01 % Rauschen unterschiedliche Rasterwerte lesbar (z. B. 99,985 / 99,990 / 99,995 / 100,000 mV). Die ruhige Y-Automatik und manuelle Achseneinstellungen bleiben erhalten.
-
-Host-Tests prüfen MM:SS inklusive Minutenübertrag, negative Zeiten, Subsekundenformat und eindeutig unterschiedliche Ticktexte für den engen 100-mV-Bereich.
+### Main-Diagramm ohne Verschieben â€“ 22.11.2026
+ZusÃ¤tzlich zum bereits deaktivierten Pinch-Zoom ist nun auch Ein-Finger-Pan im Main-Diagramm deaktiviert. Drags innerhalb der PlotflÃ¤che werden konsumiert und Ã¤ndern weder Achsen noch Ansicht; sie gelten nicht als Tipp. Automatische ZeitfenstersprÃ¼nge und Doppeltipp fÃ¼r AUTO SCALE bleiben erhalten. Die groÃŸe MENU/Graph-Seite behÃ¤lt Zoom und Verschieben.
 
 
-### Main-Y-Achse enger eingepasst – 22.11.2026
-Nur das kompakte Main-Diagramm verwendet tightYAxis: tatsächliches Minimum/Maximum mit 5 % Reserve pro Seite, ohne zusätzliches Aufrunden der Achsengrenzen auf schöne Rasterwerte. Die Skala bleibt stabil, solange die Werte hineinpassen und mindestens 75 % der Höhe belegen; andernfalls wird neu eingepasst. Die große Graph-Seite behält ihre gerundeten Rasterabstände. Die Beschriftung berücksichtigt auch ungerade Rasterweiten mit begrenzter zusätzlicher Genauigkeit, damit die Texte in die Achsenleiste passen.
+### Main-Slide Ã¼ber der DiagrammflÃ¤che wiederhergestellt â€“ 22.11.2026
+Korrektur der Touch-Zuordnung: Horizontales Wischen Ã¼ber dem Main-Diagramm wechselt wieder Source/Statistics/Graph. Die Kurve selbst bleibt gegen Pan/Zoom gesperrt. SourcePanel Ã¼bernimmt Swipes auch innerhalb der PlotflÃ¤che; kurze Taps gehen weiter an GraphPanel. Vertikale Bewegungen und abgebrochene Gesten wechseln keine Seite. Mehrfingerkontakte bleiben gesperrt.
 
 
-### Pico-kompatible Zeit-/Indexausgabe – 22.11.2026
-Die bisher verwendeten printf-Formate %llu und %02llu wurden auf dem Pico als lu/0lu ausgegeben. Zeitachse und Reading-Table-Index (einschließlich Detaildialog) verwenden jetzt DisplayFormat::FormatUnsigned zur direkten dezimalen 64-Bit-Konvertierung, ohne Long-long-Unterstützung der libc vorauszusetzen. Minuten werden darüber zweistellig aufgefüllt; Sekunden bleiben zweistellig. Indizes behalten ihren vollen 64-Bit-Wertebereich. Host-Test umfasst Null, Padding, Werte oberhalb 32 Bit, UINT64_MAX und kleine Zielpuffer; Hardware-Ausgabe nach Upload prüfen.
+### Lesbare Diagrammachsen â€“ 22.11.2026
+Main und MENU/Graph beschriften die Zeitachse jetzt als MM:SS (100 s â†’ 01:40). Minuten laufen Ã¼ber 59 hinaus; negative manuelle Ausschnitte erhalten ein Minuszeichen. Bei BeschriftungsabstÃ¤nden unter einer Sekunde kommen passend zum Zoom Nachkommastellen hinzu. I-V behÃ¤lt Spannungswerte auf X.
+
+Automatische Werteachsen werden auf 1/2/2,5/5-Schritte pro Dekade mit ausgerichtetem Startwert eingepasst. Die Beschriftung verwendet ein gemeinsames Engineering-PrÃ¤fix pro Achse und zur Rasterweite passende Nachkommastellen statt pauschal vier signifikanter Stellen. So werden bei etwa 100 mV und Â±0,01 % Rauschen unterschiedliche Rasterwerte lesbar (z. B. 99,985 / 99,990 / 99,995 / 100,000 mV). Die ruhige Y-Automatik und manuelle Achseneinstellungen bleiben erhalten.
+
+Host-Tests prÃ¼fen MM:SS inklusive MinutenÃ¼bertrag, negative Zeiten, Subsekundenformat und eindeutig unterschiedliche Ticktexte fÃ¼r den engen 100-mV-Bereich.
 
 
-### Automatische X-/Y-Zoomgeste – 22.11.2026
-MENU/Graph erkennt die Zoomrichtung aus der ersten deutlichen Änderung der Zwei-Finger-Abstände. Überwiegend horizontales Spreizen/Schließen zoomt nur X, vertikales nur Y, diagonales beide Achsen. Kein Auswahlbutton. Als überwiegend gilt mehr als doppelte Änderung gegenüber der anderen Richtung; Bewegungen unter 4 Pixel werden zunächst ignoriert. Die erkannte Achse bleibt bis zum vollständigen Loslassen gesperrt, damit die Geste nicht ungewollt wechselt.
-
-Die anfängliche Fingermitte bleibt der Bezugspunkt. Bei getrenntem Zoom bleiben die Werte der Gegenachse unverändert. Nach Zoom sind die Achsen manuell, AUTO SCALE aktiviert wieder die Automatik. Der Main-Graph bleibt ohne Zoom/Pan, der Seiten-Slide bleibt erhalten. Host-Tests prüfen horizontale, vertikale und diagonale Gesten, geringe Bewegungen sowie Richtungssperre und unveränderte Gegenachse.
+### Main-Y-Achse enger eingepasst â€“ 22.11.2026
+Nur das kompakte Main-Diagramm verwendet tightYAxis: tatsÃ¤chliches Minimum/Maximum mit 5 % Reserve pro Seite, ohne zusÃ¤tzliches Aufrunden der Achsengrenzen auf schÃ¶ne Rasterwerte. Die Skala bleibt stabil, solange die Werte hineinpassen und mindestens 75 % der HÃ¶he belegen; andernfalls wird neu eingepasst. Die groÃŸe Graph-Seite behÃ¤lt ihre gerundeten RasterabstÃ¤nde. Die Beschriftung berÃ¼cksichtigt auch ungerade Rasterweiten mit begrenzter zusÃ¤tzlicher Genauigkeit, damit die Texte in die Achsenleiste passen.
 
 
-### Reading Table zeilenweise live – 22.11.2026
-LIVE zeigt jetzt immer die letzten bis zu acht Messpunkte. Nach Füllen der Ansicht rückt mit jedem neuen Messpunkt eine Zeile nach oben, der neue Wert erscheint unten. Der bisherige Sprung auf eine fast leere neue Seite nach jeweils acht Werten entfällt. Dies gilt vor und nach Erreichen der Ringpufferkapazität. HOLD behält seine Momentaufnahme; Previous/Next blättern weiterhin in Acht-Zeilen-Schritten, begrenzt auf das letzte vollständige Fenster. Last und Messpunktauswahl zeigen am Pufferende ebenfalls ein vollständig gefülltes Fenster, sofern mindestens acht Werte existieren.
+### Pico-kompatible Zeit-/Indexausgabe â€“ 22.11.2026
+Die bisher verwendeten printf-Formate %llu und %02llu wurden auf dem Pico als lu/0lu ausgegeben. Zeitachse und Reading-Table-Index (einschlieÃŸlich Detaildialog) verwenden jetzt DisplayFormat::FormatUnsigned zur direkten dezimalen 64-Bit-Konvertierung, ohne Long-long-UnterstÃ¼tzung der libc vorauszusetzen. Minuten werden darÃ¼ber zweistellig aufgefÃ¼llt; Sekunden bleiben zweistellig. Indizes behalten ihren vollen 64-Bit-Wertebereich. Host-Test umfasst Null, Padding, Werte oberhalb 32 Bit, UINT64_MAX und kleine Zielpuffer; Hardware-Ausgabe nach Upload prÃ¼fen.
 
 
-### Zeitachse nach Clear Buffer – 24.11.2026
+### Automatische X-/Y-Zoomgeste â€“ 22.11.2026
+MENU/Graph erkennt die Zoomrichtung aus der ersten deutlichen Ã„nderung der Zwei-Finger-AbstÃ¤nde. Ãœberwiegend horizontales Spreizen/SchlieÃŸen zoomt nur X, vertikales nur Y, diagonales beide Achsen. Kein Auswahlbutton. Als Ã¼berwiegend gilt mehr als doppelte Ã„nderung gegenÃ¼ber der anderen Richtung; Bewegungen unter 4 Pixel werden zunÃ¤chst ignoriert. Die erkannte Achse bleibt bis zum vollstÃ¤ndigen Loslassen gesperrt, damit die Geste nicht ungewollt wechselt.
+
+Die anfÃ¤ngliche Fingermitte bleibt der Bezugspunkt. Bei getrenntem Zoom bleiben die Werte der Gegenachse unverÃ¤ndert. Nach Zoom sind die Achsen manuell, AUTO SCALE aktiviert wieder die Automatik. Der Main-Graph bleibt ohne Zoom/Pan, der Seiten-Slide bleibt erhalten. Host-Tests prÃ¼fen horizontale, vertikale und diagonale Gesten, geringe Bewegungen sowie Richtungssperre und unverÃ¤nderte Gegenachse.
+
+
+### Reading Table zeilenweise live â€“ 22.11.2026
+LIVE zeigt jetzt immer die letzten bis zu acht Messpunkte. Nach FÃ¼llen der Ansicht rÃ¼ckt mit jedem neuen Messpunkt eine Zeile nach oben, der neue Wert erscheint unten. Der bisherige Sprung auf eine fast leere neue Seite nach jeweils acht Werten entfÃ¤llt. Dies gilt vor und nach Erreichen der RingpufferkapazitÃ¤t. HOLD behÃ¤lt seine Momentaufnahme; Previous/Next blÃ¤ttern weiterhin in Acht-Zeilen-Schritten, begrenzt auf das letzte vollstÃ¤ndige Fenster. Last und Messpunktauswahl zeigen am Pufferende ebenfalls ein vollstÃ¤ndig gefÃ¼lltes Fenster, sofern mindestens acht Werte existieren.
+
+
+### Zeitachse nach Clear Buffer â€“ 24.11.2026
 ClearMeasurementBuffer leert den zentralen Puffer; BufferClass erhoeht bei jedem Reset eine Generation. Beide Graph-Ansichten erkennen diese unabhaengig von Sichtbarkeit und Sampleanzahl. Der gemeinsame Zeitursprung ist der erste Messpunkt seit Reset (GetStartTimeMs), auch nach Ringpuffer-Ueberschreiben. GraphState setzt beim Reset die Zeitachse auf automatisch, Start 0 und die eingestellte Fensterbreite; manuelle Y- und I-V-Achsen sowie Kurvenauswahl bleiben erhalten.
 
 
-### RAM-sparende Messwertansichten und 50-Punkte-Seitenspeicher – 24.11.2026
+### RAM-sparende Messwertansichten und 50-Punkte-Seitenspeicher â€“ 24.11.2026
 
 Diese Festlegung ersetzt die bisherigen vollstaendigen Messpuffer-Kopien in den Ansichten und die vollstaendige HOLD-Momentaufnahme der Reading Table.
 
@@ -420,7 +420,7 @@ Diese Festlegung ersetzt die bisherigen vollstaendigen Messpuffer-Kopien in den 
 - Host-Tests pruefen direkte Referenzen, Ringumlaeufe, Gleichheit der Graph-/Histogrammauswertung mit einer Referenzkopie, alle sichtbaren Zeilen ueber Cachegrenzen, HOLD, Ablauf von Seiten, Reset-Generationen, LIVE und Vorschau-/Detaildialoge. Groessengrenzen verhindern erneute grosse UI-Puffer.
 
 
-### NPLC-Profile und Messkadenz � 24.11.2026
+### NPLC-Profile und Messkadenz – 24.11.2026
 SystemClass besitzt den NPLC-Profilindex mit validierendem SetNplcProfile. MeasurementSettings.h definiert die sechs Profile, Standard und feste 50-Hz-Netzfrequenz einmalig. Zeiten entsprechen den nominalen AD7177-2-Sinc5+Sinc1-Einschwingzeiten bei 16 MHz: 200 / 2000 / 10000 / 20016 / 100000 / 200000 us je Kanal. Paarzeit und Rate werden abgeleitet. Quelle: AD7177-2 Datenblatt Rev. B, Tabelle 20, https://www.analog.com/media/en/technical-documentation/data-sheets/ad7177-2.pdf . NPLC bezeichnet hier eine aequivalente Filterzeit, keine garantierte rechteckige Integrationsapertur.
 
 Ersetzt die feste 100-ms-Simulationskadenz: Execute verwendet einen ueberlaufsicheren Mikrosekundenabstand fuer U/I-Paare. Pro Aufruf entsteht hoechstens ein Sample, verpasste Intervalle werden nicht kuenstlich aufgefuellt. Hohe Raten bleiben durch Polling/Rendering begrenzt. Zeitstempel im kompakten Messpuffer bleiben Millisekunden; Sub-ms-Samples koennen gleiche Zeitstempel und damit gleiche simulierte Rauschwerte haben. Die Simulation bildet bislang weder die ADC-Filterantwort noch die NPLC-abhaengige Rauschreduktion oder zwei getrennte Messfenster ab. Bestehende sofortige Aktualisierungen bei Last-/Source-Aenderungen bleiben erhalten. Reale Backends erhalten den Profilindex im Request und liefern erst nach vollstaendigem U/I-Paar ein Sample; ihre Erfassung wird nicht durch den Simulationstimer gedrosselt. Noch keine Flash-Speicherung.
@@ -473,15 +473,36 @@ Messintervalle, relative Messzeitstempel, Beeper und Backlight-Inaktivitaet blei
 ## Source Settings ownership - 25.11.2026
 SourceSettingsPage is a read-only presentation of SystemClass state with callbacks for editor requests. Application wiring opens the existing SourceModePopup, SourceRangePopup, NumberPadPopup (LimitValue) and OutputOffStatePopup instances. Source mode determines the displayed source range and opposite compliance quantity. No page-local domain settings, duplicate editors, or additional output enable action.
 
-## Verbindliche Core-Aufteilung – Nutzerfreigabe 27.11.2026
+## Verbindliche Core-Aufteilung â€“ Nutzerfreigabe 27.11.2026
 
-Ein RP2040/Pico, zwei Cores. Diese Festlegung ersetzt den vorangegangenen temporären Single-Core-Timerbetrieb:
+Ein RP2040/Pico, zwei Cores. Diese Festlegung ersetzt den vorangegangenen temporÃ¤ren Single-Core-Timerbetrieb:
 
-- **Core 0:** EVE/GDClass vollständig, Display/Touch/Menüs, USB, Beeper und später W5500. SystemClass bleibt die einzige GUI-Schnittstelle für Domain-Werte und Eigentümer der Messhistorie. Veröffentlichung neuer Messwerte, Statistik, Graphaufbereitung und Zeichnen bleiben synchron auf Core 0.
-- **Core 1:** aktuell Simulation; später reale ADC/DAC-Erfassung, Sweep-Timing und Hardware-Bereichsumschaltung. Keine EVE-/GUI-/USB-Aufrufe, keine direkte Änderung an SystemClass oder der Historie.
-- **SPI1 ausschließlich Core 0:** EVE/W5500, SCK GP14, MOSI GP15, MISO GP12. **SPI0 ausschließlich Core 1:** ADC/DAC über Isolator, SCK GP18, MOSI GP19, MISO GP16, DAC-CS GP10, ADC-CS GP11. **I²C0 ausschließlich Core 1:** SDA GP4, SCL GP5, MCP23017. Der aktuelle Simulator aktiviert diese künftigen SMU-Schnittstellen nicht. Teilnehmer eines Busses brauchen weiterhin nacheinander abgeschlossene Transaktionen mit passenden SPI-Einstellungen/CS; kein Buszugriff vom jeweils anderen Core.
-- Eine einzige **256 × 16 Byte = 4 KiB Messwert-FIFO** transportiert Samples Core 1 → Core 0. Die 1024-Punkte-Historie bleibt auf Core 0; keine zweite vollständige Historie. Bei voller FIFO ältesten Eintrag verwerfen, neuesten aufnehmen und Verlust zählen. Das ist keine Garantie lückenloser Sweep-Aufzeichnung.
-- Pico-SDK-Mutex (hardwaregestützt) schützt kurze FIFO-/Steuerzugriffe. Simulation und später Hardware-I/O laufen außerhalb der Sperre; kein Zeichnen, Warten auf Messung oder USB unter der Sperre. Die lokale Interruptsperre des Beepers ist dafür kein Ersatz.
-- Einstellungen gehen als vollständiger aktueller Datensatz in einer kleinen separaten Mailbox an Core 1. Noch nicht angewendete Sollwerte dürfen durch neuere ersetzt werden. OFF ist zusätzlich verriegelt, bis Core 1 es übernommen hat; OFF→ON zwischen zwei Worker-Aufrufen geht damit nicht verloren. CLEAR leert die FIFO und verwirft durch eine Revision auch bereits laufende Ergebnisse. Requested/Applied-Revision quittieren die Übernahme, nicht einen künftig physisch abgeschlossenen Hardwarevorgang.
-- Start/Stop eines realen Sweeps und reale Hardwaretreiber existieren noch nicht. Diese diskreten Aktionen später als ausdrücklich quittierte Befehle ergänzen; nicht als überschreibbaren Sollwert in die Mailbox stecken.
-- Kein zusätzlicher dynamischer Messpuffer. Für Core 1 wird ausdrücklich ein separater 8-KiB-Stack reserviert (`core1_separate_stack`), damit Core 0 seinen bisherigen Stack behält.
+- **Core 0:** EVE/GDClass vollstÃ¤ndig, Display/Touch/MenÃ¼s, USB, Beeper und spÃ¤ter W5500. SystemClass bleibt die einzige GUI-Schnittstelle fÃ¼r Domain-Werte und EigentÃ¼mer der Messhistorie. VerÃ¶ffentlichung neuer Messwerte, Statistik, Graphaufbereitung und Zeichnen bleiben synchron auf Core 0.
+- **Core 1:** aktuell Simulation; spÃ¤ter reale ADC/DAC-Erfassung, Sweep-Timing und Hardware-Bereichsumschaltung. Keine EVE-/GUI-/USB-Aufrufe, keine direkte Ã„nderung an SystemClass oder der Historie.
+- **SPI1 ausschlieÃŸlich Core 0:** EVE/W5500, SCK GP14, MOSI GP15, MISO GP12. **SPI0 ausschlieÃŸlich Core 1:** ADC/DAC Ã¼ber Isolator, SCK GP18, MOSI GP19, MISO GP16, DAC-CS GP10, ADC-CS GP11. **IÂ²C0 ausschlieÃŸlich Core 1:** SDA GP4, SCL GP5, MCP23017. Der aktuelle Simulator aktiviert diese kÃ¼nftigen SMU-Schnittstellen nicht. Teilnehmer eines Busses brauchen weiterhin nacheinander abgeschlossene Transaktionen mit passenden SPI-Einstellungen/CS; kein Buszugriff vom jeweils anderen Core.
+- Eine einzige **256 Ã— 16 Byte = 4 KiB Messwert-FIFO** transportiert Samples Core 1 â†’ Core 0. Die 1024-Punkte-Historie bleibt auf Core 0; keine zweite vollstÃ¤ndige Historie. Bei voller FIFO Ã¤ltesten Eintrag verwerfen, neuesten aufnehmen und Verlust zÃ¤hlen. Das ist keine Garantie lÃ¼ckenloser Sweep-Aufzeichnung. Bei Sweeps pausiert die Erfassung dagegen bei voller FIFO und verliert keine Punkte.
+- Pico-SDK-Mutex (hardwaregestÃ¼tzt) schÃ¼tzt kurze FIFO-/Steuerzugriffe. Simulation und spÃ¤ter Hardware-I/O laufen auÃŸerhalb der Sperre; kein Zeichnen, Warten auf Messung oder USB unter der Sperre. Die lokale Interruptsperre des Beepers ist dafÃ¼r kein Ersatz.
+- Einstellungen gehen als vollstÃ¤ndiger aktueller Datensatz in einer kleinen separaten Mailbox an Core 1. Noch nicht angewendete Sollwerte dÃ¼rfen durch neuere ersetzt werden. OFF ist zusÃ¤tzlich verriegelt, bis Core 1 es Ã¼bernommen hat; OFFâ†’ON zwischen zwei Worker-Aufrufen geht damit nicht verloren. CLEAR leert die FIFO und verwirft durch eine Revision auch bereits laufende Ergebnisse. Requested/Applied-Revision quittieren die Ãœbernahme, nicht einen kÃ¼nftig physisch abgeschlossenen Hardwarevorgang.
+- Simulierte Sweeps verwenden explizite Befehls-IDs und quittierten Fortschritt. Reale Hardwaretreiber fehlen weiterhin; siehe [Sweep.md](Sweep.md).
+- Kein zusÃ¤tzlicher dynamischer Messpuffer. FÃ¼r Core 1 wird ausdrÃ¼cklich ein separater 8-KiB-Stack reserviert (`core1_separate_stack`), damit Core 0 seinen bisherigen Stack behÃ¤lt.
+
+
+## Triggersteuerung – 28.11.2026
+
+SystemClass besitzt die Triggerkonfiguration und die gemeinsamen Befehle. TriggerController steuert die vorhandene Erfassung auf Core 1 und den synchronen Fallback; FIFO und alleinige Historie bleiben erhalten. Architektur, Bedienung und Erweiterung fuer reale Hardware/SCPI/Sweep stehen in [Trigger.md](Trigger.md).
+
+
+### Graphdarstellung bei manuellen Triggern – 28.11.2026
+
+Im Modus MANUAL zeigen Main-Graph und MENU/Graph jeden Messwert, auch bei Lines/Both. Die gemeinsame Darstellung umgeht dort die Auswahl jedes zweiten Samples, damit jeder Triggerimpuls sichtbar wird. AUTO/TIMER behalten ihre bisherige Reduktion. Die Auswahl betrifft nur die Darstellung, nicht Erfassung oder Messhistorie.
+
+
+## EEPROM-Konfiguration – 28.11.2026
+
+Die Persistenz für die angeforderten Measure-, Source- und System-Settings ist jetzt implementiert; Details und Grenzen stehen in [Settings.md](Settings.md). SystemClass besitzt SettingsPersistence. Der Service auf Core 0 erkennt Änderungen des serialisierten Domainzustands und speichert bestätigte Änderungen beim nächsten Service sofort; laufende Reglerbearbeitungen werden bis zum Loslassen gebündelt. Validierung erfolgt über Magic, Version, Länge, CRC und Wertebereiche. GUI-Panels greifen nicht auf EEPROM zu. AUTO-Range-Auflösung, Messwerte und unbestätigte Eingaben erzeugen keine Schreibvorgänge. Output-State ist hier Output Off State; Ausgangsfreigabe und Kalibrierung werden nicht persistiert.
+
+Der synchrone AUTO-Fallback plant wieder relativ zur letzten tatsächlichen Messung, einschließlich Zeitüberlauf. Worker-AUTO und TIMER behalten den festen Terminraster.
+
+## Linearer Sweep – 28.11.2026
+
+Core 1 führt nun auch das Sweep-Timing aus. Einstellungen, Befehle, Status und Grenzen sind in [Sweep.md](Sweep.md) beschrieben. Home zeigt CONT, WAIT, RUN oder IDLE aus dem zentralen Systemzustand.

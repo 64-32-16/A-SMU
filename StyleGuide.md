@@ -9,8 +9,8 @@ Stand: 25.11.2026. Nutzerentscheidung: **System Settings** ist die visuelle Vorl
 - Zielanzeige: 800 x 480 Pixel, schwarzer Hintergrund.
 - Durchgehender petrolfarbener Kopf: x=8, y=4, Breite=784, Hoehe=52; Theme::TabInactive.
 - Seitentitel links bei x=20, y=14, Schrift 29, Theme::ToolbarText, Grossbuchstaben.
-- BACK und HOME oben rechts, in dieser Reihenfolge: x=584 / 688, y=8, jeweils 96 x 40 Pixel. Schrift 28, bestehende native Buttons und Theme-Farben.
-- BACK fuehrt zum Menue, HOME zur Hauptansicht. Keine Navigation unten auf diesen Formularseiten.
+- MENU und HOME oben rechts, in dieser Reihenfolge: x=584 / 688, y=8, jeweils 96 x 40 Pixel. Schrift 28, bestehende native Buttons und Theme-Farben.
+- MENU fuehrt zum Menue, HOME zur Hauptansicht. Keine Navigation unten auf diesen Formularseiten.
 - Kopf und Navigation gemeinsam aus src/UI/Pages/MenuPageStyle.h verwenden. Lange Titel duerfen nicht in die Navigation ragen.
 
 ## Inhalte nach System Settings
@@ -36,13 +36,13 @@ Stand: 25.11.2026. Nutzerentscheidung: **System Settings** ist die visuelle Vorl
 
 - Titel, Navigation, Zeilen und Werte duerfen sich nicht ueberdecken.
 - Labels und Werte gleich gross; lange Werte umbrechen statt verkleinern.
-- BACK/HOME sowie gesperrte Hintergrundbedienung pruefen.
+- MENU/HOME sowie gesperrte Hintergrundbedienung pruefen.
 - Bestehende Host-Tests und Pico-Build verwenden; Darstellung abschliessend am Display pruefen.
 
 ## MENU-Uebersicht und Measure Settings
 
 - Measure Settings verwendet das gemeinsame Vier-Zeilen-Raster: Voltage Range, Current Range, NPLC und Time / Channel. NPLC zeigt die nominalen U/I-Paare pro Sekunde als Hinweis. Feste Netzfrequenz, Averaging und Messfunktion stehen unterhalb der Felder.
-- Die MENU-Uebersicht verwendet denselben Kopf und HOME oben rechts. BACK erscheint nur in Platzhalter-Unterseiten und fuehrt zur Uebersicht.
+- Die MENU-Uebersicht verwendet denselben Kopf und HOME oben rechts. MENU erscheint nur in Platzhalter-Unterseiten und fuehrt zur Uebersicht.
 - Die Uebersicht behaelt ihre vier Funktionsspalten mit blauen Gruppenlabels (Schrift 28) und gleich grossen nativen Menuebuttons (186 x 44, Schrift 27 fuer laengere Namen). Sie ist eine Navigation, kein Label/Wert-Formular. Backendstatus unten rechts.
 
 ## Dialoge wiederverwenden
@@ -51,7 +51,7 @@ Vor einer neuen Dialogimplementierung vorhandene Dialoge pruefen und wiederverwe
 
 ## Simulation mit fuenf Einstellzeilen
 
-Simulation verwendet den gemeinsamen Kopf und BACK/HOME oben rechts. Fuer die zusaetzlichen Last-, Einheiten- und Bereichsbuttons gilt ein kompakteres Raster: Labels rechtsbuendig x=240, Werte ab x=260, fuenf Zeilen ab y=74 mit 64 Pixel Abstand. Schrift 28 fuer Labels und Werte, 26 fuer Hinweise. I-Bereichsbuttons zeigen den Bereichsnamen und direkt darunter ON/OFF; der aktive Bereich bleibt gesperrt. Live-Messwerte und Ausgangsstatus stehen unter dem Formular. Der vorhandene NumericEntryDialog wird weiterverwendet.
+Simulation verwendet den gemeinsamen Kopf und MENU/HOME oben rechts. Fuer die zusaetzlichen Last-, Einheiten- und Bereichsbuttons gilt ein kompakteres Raster: Labels rechtsbuendig x=240, Werte ab x=260, fuenf Zeilen ab y=74 mit 64 Pixel Abstand. Schrift 28 fuer Labels und Werte, 26 fuer Hinweise. I-Bereichsbuttons zeigen den Bereichsnamen und direkt darunter ON/OFF; der aktive Bereich bleibt gesperrt. Live-Messwerte und Ausgangsstatus stehen unter dem Formular. Der vorhandene NumericEntryDialog wird weiterverwendet.
 
 ## Source Settings
 
@@ -75,3 +75,13 @@ Nutzerentscheidung: Farben kennzeichnen eine Messgroesse dauerhaft, unabhaengig 
 - Allgemeine Formularlabels bleiben blau und normale Formularwerte weiss. Status-, Warn- und Auswahlfarben sind keine Messgroessenfarben.
 - Bei neuen oder ueberarbeiteten Ansichten diese Regeln anwenden und vorhandene Abweichungen angleichen. Farbkonstanten bei Codeanpassungen zentral in Theme halten, keine weiteren seitenlokalen Paletten einfuehren.
 - Umsetzungsstand: Menu > Graph verwendet die festen Farben fuer Zeitkurven. Die bisher gruene I(V)-Kurve sowie weitere bisher pauschal gruene Messdarstellungen muessen noch angeglichen werden; die fruehere I(V)-Ausnahme in ux.md ist kein kuenftiger Designstandard.
+
+
+## Main-Seitenkopf – 28.11.2026
+
+Main verwendet denselben blauen/petrolfarbenen TitleFrame wie das Menü (x=8, y=4, 784 × 52). HOME entfällt auf Main. MENU sitzt rechts bei x=688, y=8 mit 96 × 40 Pixeln, Schrift 28 und denselben nativen Buttonfarben wie die Menü-Navigation. Backend, LOCAL, Hardwarestatus und Laufzeit stehen links davon. TitleFrame und rechte Buttonposition werden gemeinsam über MenuPageStyle verwendet.
+
+
+## Zahlen direkt ersetzen
+
+Beim Öffnen eines Zahlendialogs bleibt der aktuelle Wert sichtbar. Die erste Ziffer, der Dezimalpunkt oder die Vorzeicheneingabe beginnt einen neuen Wert; ein vorheriges Clear ist nicht nötig. Weitere Eingaben ergänzen den neuen Wert. OK ohne Eingabe übernimmt den angezeigten Wert, Cancel verwirft Änderungen. Back bleibt die gezielte Löschung des letzten Zeichens.

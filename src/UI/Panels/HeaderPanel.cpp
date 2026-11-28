@@ -1,5 +1,6 @@
 #include "HeaderPanel.h"
 #include "../Core/Theme.h"
+#include "../Pages/MenuPageStyle.h"
 
 #include <stdio.h>
 
@@ -30,11 +31,6 @@ SystemClass* HeaderPanel::GetSystem() const
     return _system;
 }
 
-Button& HeaderPanel::GetHomeButton()
-{
-    return _homeButton;
-}
-
 Button& HeaderPanel::GetMenuButton()
 {
     return _menuButton;
@@ -49,28 +45,25 @@ void HeaderPanel::Draw()
 
     UpdateLayout();
     UpdateTexts();
+    MenuPageStyle::TitleFrame(GetX(),GetY(),GetWidth());
     Panel::Draw();
 }
 
 void HeaderPanel::UpdateLayout()
 {
-    const int16_t y = GetY() + ((GetHeight() - Theme::ButtonHeight) / 2);
-    const int16_t h = Theme::ButtonHeight;
-    const int16_t labelCenterY = GetY() + (GetHeight() / 2);
-
-    _homeButton.SetBounds(GetX(), y, 82, h);
-    _menuButton.SetBounds(GetX() + 90, y, 82, h);
-    _triggerLabel.SetBounds(GetX() + 245, labelCenterY, 90, 24);
-    _controlLabel.SetBounds(GetX() + 370, labelCenterY, 110, 24);
-    _lanLabel.SetBounds(GetX() + 515, labelCenterY, 95, 24);
-    _timeLabel.SetBounds(GetX() + GetWidth() - 52, labelCenterY, 104, 24);
+    const int16_t labelCenterY = GetY() + 30;
+    MenuPageStyle::RightNavigation(_menuButton,GetX(),GetY(),GetWidth());
+    _triggerLabel.SetBounds(GetX() + 65, labelCenterY, 90, 24);
+    _controlLabel.SetBounds(GetX() + 190, labelCenterY, 110, 24);
+    _lanLabel.SetBounds(GetX() + 355, labelCenterY, 200, 24);
+    _timeLabel.SetBounds(GetX() + 550, labelCenterY, 104, 24);
 }
 
 void HeaderPanel::UpdateTexts()
 {
     if (_system == nullptr)
     {
-        _triggerLabel.SetText(_system?_system->GetBackendText():"--");
+        _triggerLabel.SetText(_system?_system->GetAcquisitionStatusText():"IDLE");
         _controlLabel.SetText("--");
         _lanLabel.SetText(_system?_system->GetHardwareStatusText():"--");
         _timeLabel.SetText("--:--:--");
@@ -87,7 +80,7 @@ void HeaderPanel::UpdateTexts()
         static_cast<unsigned int>(minutes),
         static_cast<unsigned int>(seconds));
 
-    _triggerLabel.SetText(_system?_system->GetBackendText():"--");
+    _triggerLabel.SetText(_system?_system->GetAcquisitionStatusText():"IDLE");
     _controlLabel.SetText("LOCAL");
     _lanLabel.SetText(_system?_system->GetHardwareStatusText():"--");
     _timeLabel.SetText(_timeTextBuffer);
@@ -99,16 +92,10 @@ void HeaderPanel::SetupControls()
     SetShowBorder(false);
     SetShowTitle(false);
 
-    _homeButton.SetText("HOME");
-    _homeButton.SetFont(Theme::FontHeader);
-    _homeButton.SetBackgroundColor(Theme::ToolbarButtonBackground);
-    _homeButton.SetTextColor(Theme::ToolbarButtonText);
-    _homeButton.SetTextOptions(OPT_CENTER);
-
     _menuButton.SetText("MENU");
     _menuButton.SetFont(Theme::FontHeader);
-    _menuButton.SetBackgroundColor(Theme::ToolbarButtonBackground);
-    _menuButton.SetTextColor(Theme::ToolbarButtonText);
+    _menuButton.SetBackgroundColor(Theme::MainButtonBackground);
+    _menuButton.SetTextColor(Theme::MainButtonText);
     _menuButton.SetTextOptions(OPT_CENTER);
 
     _triggerLabel.SetFont(Theme::FontHeader);
@@ -127,7 +114,6 @@ void HeaderPanel::SetupControls()
     _timeLabel.SetTextColor(Theme::ToolbarText);
     _timeLabel.SetTextOptions(OPT_CENTER);
 
-    AddChild(&_homeButton);
     AddChild(&_menuButton);
     AddChild(&_triggerLabel);
     AddChild(&_controlLabel);

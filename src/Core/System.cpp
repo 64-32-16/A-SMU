@@ -53,7 +53,8 @@ void SystemClass::Reset()
     _outputOffState = OutputOffState::Standard;
     _ovpSetting = OvpSetting::Off;
     _ocpSetting = OcpSetting::Off;
-    _sweepEnabled = false;
+    _sweepSettings=SweepSettings();_sweepProgress=SweepProgress();_pollingSweep=Hardware::SweepController();
+    ++_sweepCommandId;_manualCompleted=0;_acquisitionIdle=false;_sweepHistory=false;
 
     _measureAutoUnit = true;
     _outputOn = false;
@@ -65,7 +66,7 @@ void SystemClass::Reset()
     _voltageLimitValue = 0.0f;
     _currentSourceValue = 0.0f;
     _currentLimitValue = 0.0f;
-    _lastSimulationUs = 0;
+    _triggerSettings=TriggerSettings();_trigger=TriggerController();
     _nplcProfile=MeasurementTiming::Default;
     _simulationSettings=Hardware::SimulationSettings();
     _backend=nullptr;_measurement=Hardware::Measurement();
@@ -89,11 +90,50 @@ void SystemClass::UpdateUserInterface(uint32_t now) {
 
 bool SystemClass::SetNplcProfile(uint8_t index)
 {
+    if(IsSweepRunning()) return false;
     if(index>=MeasurementTiming::Count) return false;
+    if(_triggerSettings.mode==TriggerMode::Timer && _triggerSettings.intervalUs<MeasurementTiming::PairTimeUs(index)) return false;
     _nplcProfile=index;
     return true;
 }
+bool SystemClass::SetTriggerMode(TriggerMode mode) {
+    if(mode!=TriggerMode::Auto && mode!=TriggerMode::Manual && mode!=TriggerMode::Timer && mode!=TriggerMode::Sweep) return false;
+    if(IsSweepRunning()) {
+        if(mode==TriggerMode::Sweep) return true;
+        AbortSweep();
+    }
+    _acquisitionIdle=false;
+    if(mode==_triggerSettings.mode) return true;
+    StopTrigger();_triggerSettings.mode=mode;
+    if(mode==TriggerMode::Timer && _triggerSettings.intervalUs<MeasurementTiming::PairTimeUs(_nplcProfile))
+        _triggerSettings.intervalUs=MeasurementTiming::PairTimeUs(_nplcProfile);
+    return true;
+}
+bool SystemClass::SetTriggerIntervalUs(uint32_t interval) {
+    if(IsSweepRunning()) return false;
+    if(interval<MeasurementTiming::PairTimeUs(_nplcProfile) || interval>TriggerSettings::MaxIntervalUs) return false;
+    if(interval!=_triggerSettings.intervalUs) {StopTrigger();_triggerSettings.intervalUs=interval;}
+    return true;
+}
+bool SystemClass::StartTrigger() {
+    if(IsSweepRunning()) return false;
+    if(!_backend || _triggerSettings.mode!=TriggerMode::Timer) return false;
+    _acquisitionIdle=false;
+    if(!_triggerSettings.armed) {++_triggerSettings.generation;_triggerSettings.issued=0;_triggerSettings.armed=true;}
+    return true;
+}
+void SystemClass::StopTrigger() {
+    if(IsSweepRunning()) {AbortSweep();return;}
+    _manualCompleted=0;
+    _triggerSettings.armed=false;_triggerSettings.issued=0;++_triggerSettings.generation;
+}
+bool SystemClass::TriggerMeasurement() {
+    if(IsSweepRunning()) return false;
+    if(!_backend || _triggerSettings.mode!=TriggerMode::Manual || _triggerSettings.issued==UINT32_MAX) return false;
+    _acquisitionIdle=false;++_triggerSettings.issued;return true;
+}
 void SystemClass::SetAcquisition(Hardware::Acquisition* acquisition) {
+    AbortSweep();
     if(_acquisition) _acquisition->Configure(false,MakeHardwareRequest(),_simulationSettings);
     _acquisition=acquisition;_acquisitionStats=Hardware::AcquisitionStats();
     if(_acquisition) _acquisition->Clear();
@@ -113,45 +153,75 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
             for(unsigned i=0;i<Hardware::AcquisitionCore::Capacity && _acquisition->Read(sample);++i) {
                 _measurement=sample;Buffer.AddSample(sample);received=true;
             }
-            if(received) {
-                AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_voltageSourceValue)));
-                AutoAdjustCurrentRangeForValue(fabsf(sample.Current));
+            if(received && !IsSweepRunning()) {
+                AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_sourceMode==SourceMode::Voltage?_voltageSourceValue:_voltageLimitValue)));
+                AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),_sourceMode==SourceMode::Current?fabsf(_currentSourceValue):0));
                 _acquisition->Configure(true,MakeHardwareRequest(),_simulationSettings);
             }
         }
         _acquisitionStats=_acquisition->Stats();
+        if(_acquisitionStats.triggerGeneration==_triggerSettings.generation)
+            _manualCompleted=_acquisitionStats.triggerCompleted;
+        if(IsSweepRunning() && _acquisitionStats.sweep.commandId==_sweepCommandId) {
+            _sweepProgress=_acquisitionStats.sweep;
+            // Worker completion is not consumer completion: drain every published
+            // point before changing the command (which invalidates pending data).
+            if(Buffer.GetCount()<_sweepProgress.completed) _sweepProgress.state=SweepState::Running;
+            if(_sweepProgress.state!=SweepState::Running) {_outputOn=false;_acquisitionIdle=true;}
+        }
         if(enabled) return;
     }
     // Polling never invents missed samples after slow rendering. Real backends
     // own ADC timing and return false until a complete U/I pair is available.
-    if(!_hardwareDirty && _backend==&_simulator &&
-       uint32_t(nowUs-_lastSimulationUs)<MeasurementTiming::PairTimeUs(_nplcProfile)) return;
-    _lastSimulationUs=nowUs;_hardwareDirty=false;
+    const bool dirty=_hardwareDirty;_hardwareDirty=false;
     if(!_backend) {
         _measurement=Hardware::Measurement();_measurement.TimeMs=now;
         _measurement.Fault=Hardware::Error::Unavailable;
         _measurement.Voltage=_measurement.Current=0;return;
     }
     _simulator.Configure(_simulationSettings);
+    if(IsSweepRunning()) {
+        Hardware::Measurement point;
+        if(_pollingSweep.Step(*_backend,MakeHardwareRequest(),now,nowUs,point)) {_measurement=point;Buffer.AddSample(point);}
+        _sweepProgress=_pollingSweep.Progress();
+        if(!IsSweepRunning()) {_outputOn=false;_acquisitionIdle=true;}
+        return;
+    }
     _backend->Apply(MakeHardwareRequest());
+    _trigger.Configure(MakeHardwareRequest().trigger,nowUs,MeasurementTiming::PairTimeUs(_nplcProfile));
+    uint32_t missed=0;
+    // Preserve the legacy immediate AUTO refresh after a setpoint change.
+    if(!(_triggerSettings.mode==TriggerMode::Auto && dirty && !_acquisitionIdle) && !_trigger.Due(nowUs,missed)) return;
     Hardware::Measurement sample;
     if(!_backend->Read(now,sample)) return;
+    // Legacy polling AUTO schedules from the last actual reading; the worker
+    // and TIMER keep their deadline grid. This also avoids early reads after wrap.
+    _trigger.Complete(nowUs,_triggerSettings.mode!=TriggerMode::Auto);
+    _manualCompleted=_trigger.Completed();
     // Auto range uses the actual shared measurement; it never changes compliance.
-    AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_voltageSourceValue)));
-    AutoAdjustCurrentRangeForValue(fabsf(sample.Current));
+    AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_sourceMode==SourceMode::Voltage?_voltageSourceValue:_voltageLimitValue)));
+    AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),_sourceMode==SourceMode::Current?fabsf(_currentSourceValue):0));
     // The ideal simulator can immediately re-evaluate after an auto-range change.
     // A real ADC must retain its first completed sample and use the new range next cycle.
-    if(_backend==&_simulator) {_backend->Apply(MakeHardwareRequest());_backend->Read(now,sample);}
+    if(_backend==&_simulator && _triggerSettings.mode==TriggerMode::Auto) {_backend->Apply(MakeHardwareRequest());_backend->Read(now,sample);}
     _measurement=sample;
     Buffer.AddSample(sample);
 }
 Hardware::Request SystemClass::MakeHardwareRequest() const
 {
     Hardware::Request request;
+    request.trigger=_triggerSettings;request.trigger.suspended=_acquisitionIdle;
     request.nplcProfile=_nplcProfile;
-    request.voltage=_voltageSourceValue;request.compliance=_currentLimitValue;
+    request.voltage=_sourceMode==SourceMode::Voltage?_voltageSourceValue:_currentSourceValue;
+    request.compliance=_sourceMode==SourceMode::Voltage?_currentLimitValue:_voltageLimitValue;
     request.voltageRange=GetVoltageRangeMax(_voltageRange);request.currentRange=GetCurrentRangeMax(_currentRange);
     request.output=_outputOn;request.voltageMode=_sourceMode==SourceMode::Voltage;
+    if(IsSweepRunning()) {
+        request.sweep=_sweepSettings;request.sweepActive=true;request.sweepId=_sweepCommandId;
+        request.voltage=_sweepSettings.start;request.compliance=_sweepSettings.limit;
+        request.voltageMode=_sweepSettings.voltageMode;request.output=true;
+        request.voltageRange=_sweepVoltageRange;request.currentRange=_sweepCurrentRange;
+    }
     return request;
 }
 
@@ -162,6 +232,7 @@ MeasureMode SystemClass::GetMeasureMode() const
 
 void SystemClass::SetMeasureMode(MeasureMode mode)
 {
+    if(IsSweepRunning()) return;
     _measureMode = mode;
 
     if (_measureMode == MeasureMode::Resistance)
@@ -188,6 +259,7 @@ RangeMode SystemClass::GetVoltageRangeMode() const
 
 void SystemClass::SetVoltageRangeMode(RangeMode mode)
 {
+    if(IsSweepRunning()) return;
     _hardwareDirty=true;
     _voltageRangeMode = mode;
     if (_voltageRangeMode == RangeMode::Auto)
@@ -203,6 +275,7 @@ VoltageRange SystemClass::GetVoltageRange() const
 
 void SystemClass::SetVoltageRange(VoltageRange range)
 {
+    if(IsSweepRunning()) return;
     if(!IsVoltageRangeAvailable(range)) return;
     _hardwareDirty=true;
     _voltageRange = range;
@@ -231,6 +304,7 @@ RangeMode SystemClass::GetCurrentRangeMode() const
 
 void SystemClass::SetCurrentRangeMode(RangeMode mode)
 {
+    if(IsSweepRunning()) return;
     _hardwareDirty=true;
     _currentRangeMode = mode;
     if (_currentRangeMode == RangeMode::Auto)
@@ -246,6 +320,7 @@ CurrentRange SystemClass::GetCurrentRange() const
 
 void SystemClass::SetCurrentRange(CurrentRange range)
 {
+    if(IsSweepRunning()) return;
     if(!IsCurrentRangeAvailable(range)) return;
     _hardwareDirty=true;
     _currentRange = range;
@@ -270,6 +345,7 @@ ResistanceRange SystemClass::GetResistanceRange() const
 
 void SystemClass::SetResistanceRange(ResistanceRange range)
 {
+    if(IsSweepRunning()) return;
     _hardwareDirty=true;
     _resistanceRange = range;
     ApplyResolvedResistanceRange(
@@ -283,6 +359,7 @@ SourceMode SystemClass::GetSourceMode() const
 
 void SystemClass::SetSourceMode(SourceMode mode)
 {
+    if(IsSweepRunning()) return;
     _hardwareDirty=true;
     _sourceMode = mode;
 }
@@ -294,6 +371,7 @@ OutputOffState SystemClass::GetOutputOffState() const
 
 void SystemClass::SetOutputOffState(OutputOffState state)
 {
+    if(IsSweepRunning()) return;
     _outputOffState = state;
 }
 
@@ -319,12 +397,12 @@ void SystemClass::SetOcpSetting(OcpSetting setting)
 
 bool SystemClass::GetSweepEnabled() const
 {
-    return _sweepEnabled;
+    return IsSweepRunning();
 }
 
 void SystemClass::SetSweepEnabled(bool enabled)
 {
-    _sweepEnabled = enabled;
+    if(enabled) StartSweep();else AbortSweep();
 }
 
 bool SystemClass::GetMeasureAutoUnit() const
@@ -344,6 +422,7 @@ bool SystemClass::GetOutputOn() const
 
 void SystemClass::SetOutputOn(bool enabled)
 {
+    if(IsSweepRunning()) {if(!enabled) AbortSweep();return;}
     _outputOn = enabled && _backend!=nullptr;
     _hardwareDirty=true;
 }
@@ -356,9 +435,11 @@ bool SystemClass::GetSimulationEnabled() const
 void SystemClass::SetSimulationEnabled(bool enabled)
 {
     if(enabled==_simulationEnabled) return;
+    AbortSweep();
     // Disable the previous backend before changing ownership; no real driver yet.
     _outputOn=false;
     if(_backend) _backend->Apply(MakeHardwareRequest());
+    StopTrigger();
     _backend=nullptr;_simulationEnabled=enabled;
     _measurement=Hardware::Measurement();_measurement.Voltage=_measurement.Current=0;
     if(enabled) {_backend=&_simulator;_outputOn=true;}
@@ -408,6 +489,7 @@ float SystemClass::GetVoltageSourceValue() const
 
 void SystemClass::SetVoltageSourceValue(float value)
 {
+    if(IsSweepRunning()) return;
     if(!isfinite(value)) return;
     _hardwareDirty=true;
     if (value < GetVoltageSourceMin() || value > GetVoltageSourceMax())
@@ -448,6 +530,7 @@ float SystemClass::GetVoltageLimitValue() const
 
 void SystemClass::SetVoltageLimitValue(float value)
 {
+    if(IsSweepRunning()) return;
     if(!isfinite(value)) return;
     _hardwareDirty=true;
     if (value < GetVoltageLimitMin() || value > GetVoltageLimitMax())
@@ -488,6 +571,7 @@ float SystemClass::GetCurrentSourceValue() const
 
 void SystemClass::SetCurrentSourceValue(float value)
 {
+    if(IsSweepRunning()) return;
     if(!isfinite(value)) return;
     _hardwareDirty=true;
     if (value < GetCurrentSourceMin() || value > GetCurrentSourceMax())
@@ -523,6 +607,7 @@ float SystemClass::GetCurrentLimitValue() const
 
 void SystemClass::SetCurrentLimitValue(float value)
 {
+    if(IsSweepRunning()) return;
     if(!isfinite(value)) return;
     _hardwareDirty=true;
     if (value < GetCurrentLimitMin() || value > GetCurrentLimitMax())
@@ -666,7 +751,7 @@ const char* SystemClass::GetOcpSettingText() const
 
 const char* SystemClass::GetSweepSettingText() const
 {
-    return _sweepEnabled ? "Sweep On" : "Sweep Off";
+    return IsSweepRunning() ? "Sweep On" : "Sweep Off";
 }
 
 void SystemClass::ApplyResolvedResistanceRange(ResistanceRange range)
@@ -829,6 +914,7 @@ BufferStatistics SystemClass::GetMeasurementStatistics() const
 
 void SystemClass::ClearMeasurementBuffer()
 {
+    AbortSweep();_sweepHistory=false;_sweepProgress=SweepProgress();
     if(_acquisition) _acquisition->Clear();
     _acquisitionStats=Hardware::AcquisitionStats();
     Buffer.Reset();
@@ -853,20 +939,24 @@ bool SystemClass::IsCurrentRangeAvailable(CurrentRange range) const {
     const auto i=static_cast<unsigned>(range);return i<4 && (_simulationSettings.currentRanges&(1u<<i));
 }
 bool SystemClass::SetVoltageRangeAvailable(VoltageRange range,bool enabled) {
+    if(IsSweepRunning()) return false;
     const auto i=static_cast<unsigned>(range);if(i>=2 || (!enabled && range==_voltageRange)) return false;
     if(enabled) _simulationSettings.voltageRanges|=1u<<i;else _simulationSettings.voltageRanges&=~(1u<<i);
     _hardwareDirty=true;return true;
 }
 bool SystemClass::SetCurrentRangeAvailable(CurrentRange range,bool enabled) {
+    if(IsSweepRunning()) return false;
     const auto i=static_cast<unsigned>(range);if(i>=4 || (!enabled && range==_currentRange)) return false;
     if(enabled) _simulationSettings.currentRanges|=1u<<i;else _simulationSettings.currentRanges&=~(1u<<i);
     _hardwareDirty=true;return true;
 }
 bool SystemClass::SetSimulationLoad(Hardware::LoadType load) {
-    if(static_cast<unsigned>(load)>2) return false;
+    if(IsSweepRunning()) return false;
+    if(static_cast<unsigned>(load)>static_cast<unsigned>(Hardware::LoadType::Diode)) return false;
     _simulationSettings.load=load;_hardwareDirty=true;return true;
 }
 bool SystemClass::SetSimulationResistance(double ohms) {
+    if(IsSweepRunning()) return false;
     if(!isfinite(ohms) || ohms<=0) return false;
     _simulationSettings.resistance=ohms;_hardwareDirty=true;return true;
 }
@@ -883,4 +973,57 @@ const char* SystemClass::GetHardwareStatusText() const {
     if(_measurement.Flags&(Hardware::VoltageOverrange|Hardware::CurrentOverrange)) return "OVERRANGE";
     if(!(_measurement.Flags&Hardware::OutputOn)) return "OUTPUT OFF";
     return _measurement.Mode==Hardware::Regulation::CC?"CC":"CV";
+}
+
+
+bool SystemClass::SetSweepSettings(const SweepSettings& s) {
+    if(IsSweepRunning() || !isfinite(s.start) || !isfinite(s.end) || !isfinite(s.limit) ||
+       s.points<2 || s.points>BufferClass::Capacity || s.settlingUs>SweepSettings::MaxSettlingUs || s.limit<0) return false;
+    const float maximum=s.voltageMode?GetVoltageSourceMax():GetCurrentSourceMax();
+    const float limitMax=s.voltageMode?GetCurrentLimitMax():GetVoltageLimitMax();
+    if(fabsf(s.start)>maximum || fabsf(s.end)>maximum || s.limit>limitMax) return false;
+    _sweepSettings=s;return true;
+}
+bool SystemClass::StartSweep() {
+    if(!_backend || IsSweepRunning() || !SetSweepSettings(_sweepSettings)) return false;
+    ClearMeasurementBuffer();StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
+    _sweepVoltageRange=GetVoltageRangeMax(_voltageRange);_sweepCurrentRange=GetCurrentRangeMax(_currentRange);
+    const float span=fmaxf(fabsf(_sweepSettings.start),fabsf(_sweepSettings.end));
+    const float voltage=_sweepSettings.voltageMode?span:_sweepSettings.limit;
+    const float current=_sweepSettings.voltageMode?_sweepSettings.limit:span;
+    if(_voltageRangeMode==RangeMode::Auto) {
+        for(const auto& r:kVoltageRanges) if(IsVoltageRangeAvailable(r.range)) {
+            _sweepVoltageRange=r.maximum;if(voltage<=r.maximum) break;
+        }
+    }
+    if(_currentRangeMode==RangeMode::Auto) {
+        for(const auto& r:kCurrentRanges) if(IsCurrentRangeAvailable(r.range)) {
+            _sweepCurrentRange=r.maximum;if(current<=r.maximum) break;
+        }
+    }
+    _sweepProgress=SweepProgress();_sweepProgress.commandId=++_sweepCommandId;
+    _sweepProgress.state=SweepState::Running;_sweepProgress.setpoint=_sweepSettings.start;
+    _sweepHistory=true;_outputOn=true;_hardwareDirty=true;return true;
+}
+void SystemClass::AbortSweep() {
+    if(!IsSweepRunning()) return;
+    // Keep all already queued points. The revision barrier then cancels in-flight work.
+    if(_acquisition) {
+        Hardware::Measurement sample;
+        for(unsigned i=0;i<Hardware::AcquisitionCore::Capacity && _acquisition->Read(sample);++i) {
+            _measurement=sample;Buffer.AddSample(sample);
+        }
+    }
+    _sweepProgress.completed=Buffer.GetCount();_sweepProgress.state=SweepState::Aborted;
+    _outputOn=false;_acquisitionIdle=true;_hardwareDirty=true;
+    if(_acquisition) _acquisition->Configure(_backend==&_simulator,MakeHardwareRequest(),_simulationSettings);
+    else if(_backend) _backend->Apply(MakeHardwareRequest());
+}
+const char* SystemClass::GetAcquisitionStatusText() const {
+    if(!_backend) return "IDLE";
+    if(IsSweepRunning()) return "RUN";
+    if(_acquisitionIdle || _triggerSettings.mode==TriggerMode::Sweep) return "IDLE";
+    if(_triggerSettings.mode==TriggerMode::Auto) return "CONT";
+    if(_triggerSettings.mode==TriggerMode::Timer) return _triggerSettings.armed?"RUN":"IDLE";
+    return _triggerSettings.issued>_manualCompleted?"RUN":"WAIT";
 }

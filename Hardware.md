@@ -10,7 +10,7 @@ Zielarchitektur: **GUI ↔ SystemClass ↔ Hardware-Schnittstelle ↔ Simulation
 
 `SystemClass` bleibt Eigentümer aller Geräteeinstellungen und Messwerte. Display und Touch werden real betrieben. Messwerterfassung, Sollwertausgabe, Bereichsumschaltung, Ausgang und Fehlerzustände sollen über die Simulation abgebildet werden.
 
-**Implementierungsstand:** Die frühere Prototyp-Anbindung ist entfernt. Die vorhandene Demo-Messwertsimulation in `src/Core/System.cpp` bleibt aktiv. Sie erzeugt zeitabhängige Last-/Messwerte, bildet aber Output-OFF, Stromquellenbetrieb und Compliance noch nicht vollständig ab. Eine austauschbare Hardware-Schnittstelle und das vollständige Simulationsmodell sind der nächste Entwicklungsschritt.
+**Implementierungsstand (28.11.2026):** Das austauschbare Simulationsbackend laeuft auf Core 1 und unterstuetzt Spannungs-/Stromquelle, Output-OFF und Compliance. Der lineare Sweep nutzt denselben Erfassungsweg; siehe [Sweep.md](Sweep.md). Reale ADC/DAC-Treiber fehlen weiterhin.
 
 ## Hardware für die GUI
 

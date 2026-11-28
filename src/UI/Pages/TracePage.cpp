@@ -103,7 +103,7 @@ void TracePage::UpdateLayout()
     const int16_t contentY = top + headerHeight - 1;
     const int16_t contentHeight = configY - contentY - Theme::PanelGap;
 
-    _headerPanel.SetBounds(left, top, width, headerHeight);
+    _headerPanel.SetBounds(GetX(), GetY(), GetWidth(), 56);
     _graphPanel.SetBounds(left, contentY, width, contentHeight);
     _statisticsPanel.SetBounds(left, contentY, width, contentHeight);
     _configPanel.SetBounds(GetX(), configY, GetWidth(), configHeight);

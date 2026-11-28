@@ -149,6 +149,9 @@ void NumberPadPopup::Open(SourceMode mode, NumberPadTargetType targetType)
     snprintf(_titleBuffer, sizeof(_titleBuffer), "SET %s %s",
              mode == SourceMode::Voltage ? "VOLTAGE" : "CURRENT",
              targetType == NumberPadTargetType::SourceValue ? "SOURCE" : "LIMIT");
+    if(IsSweepTarget()) snprintf(_titleBuffer,sizeof(_titleBuffer),"SWEEP %s %s",
+        targetType==NumberPadTargetType::SweepStart?"START":targetType==NumberPadTargetType::SweepEnd?"END":"LIMIT",
+        GetUnitKind()==NumberPadUnitKind::Voltage?"VOLTAGE":"CURRENT");
     _titleLabel.SetText(_titleBuffer);
 
     _unitScale = GetSuggestedUnitScale(GetCurrentValue());
@@ -159,6 +162,7 @@ void NumberPadPopup::Open(SourceMode mode, NumberPadTargetType targetType)
     _signButton.SetEnabled(AllowSigned());
 
     LoadCurrentValue();
+    _replaceInput = true;
     SetVisible(true);
     UpdateLayout();
     ClearFocus();
@@ -294,12 +298,12 @@ DisplayQuantity NumberPadPopup::GetDisplayQuantity() const
 {
     if (_mode == SourceMode::Voltage)
     {
-        return (_targetType == NumberPadTargetType::SourceValue)
+        return (AllowSigned())
             ? DisplayQuantity::Voltage
             : DisplayQuantity::Current;
     }
 
-    return (_targetType == NumberPadTargetType::SourceValue)
+    return (AllowSigned())
         ? DisplayQuantity::Current
         : DisplayQuantity::Voltage;
 }
@@ -375,8 +379,18 @@ float NumberPadPopup::GetAsFloat() const
     return value;
 }
 
+bool NumberPadPopup::IsSweepTarget() const {
+    return _targetType==NumberPadTargetType::SweepStart || _targetType==NumberPadTargetType::SweepEnd ||
+           _targetType==NumberPadTargetType::SweepLimit;
+}
+
 float NumberPadPopup::GetCurrentValue() const
 {
+    if(_system && IsSweepTarget()) {
+        const auto& settings=_system->GetSweepSettings();
+        return _targetType==NumberPadTargetType::SweepStart?settings.start:
+               _targetType==NumberPadTargetType::SweepEnd?settings.end:settings.limit;
+    }
     if (_system == nullptr)
     {
         return 0.0f;
@@ -384,12 +398,12 @@ float NumberPadPopup::GetCurrentValue() const
 
     if (_mode == SourceMode::Voltage)
     {
-        return (_targetType == NumberPadTargetType::SourceValue)
+        return (AllowSigned())
             ? _system->GetVoltageSourceValue()
             : _system->GetCurrentLimitValue();
     }
 
-    return (_targetType == NumberPadTargetType::SourceValue)
+    return (AllowSigned())
         ? _system->GetCurrentSourceValue()
         : _system->GetVoltageLimitValue();
 }
@@ -403,12 +417,12 @@ float NumberPadPopup::GetMinValue() const
 
     if (_mode == SourceMode::Voltage)
     {
-        return (_targetType == NumberPadTargetType::SourceValue)
+        return (AllowSigned())
             ? _system->GetVoltageSourceMin()
             : _system->GetCurrentLimitMin();
     }
 
-    return (_targetType == NumberPadTargetType::SourceValue)
+    return (AllowSigned())
         ? _system->GetCurrentSourceMin()
         : _system->GetVoltageLimitMin();
 }
@@ -422,26 +436,34 @@ float NumberPadPopup::GetMaxValue() const
 
     if (_mode == SourceMode::Voltage)
     {
-        return (_targetType == NumberPadTargetType::SourceValue)
+        return (AllowSigned())
             ? _system->GetVoltageSourceMax()
             : _system->GetCurrentLimitMax();
     }
 
-    return (_targetType == NumberPadTargetType::SourceValue)
+    return (AllowSigned())
         ? _system->GetCurrentSourceMax()
         : _system->GetVoltageLimitMax();
 }
 
-void NumberPadPopup::ApplyValue(float value)
+bool NumberPadPopup::ApplyValue(float value)
 {
     if (_system == nullptr)
     {
-        return;
+        return false;
     }
 
+    if(IsSweepTarget()) {
+        auto settings=_system->GetSweepSettings();
+        if(settings.voltageMode!=(_mode==SourceMode::Voltage)) return false;
+        if(_targetType==NumberPadTargetType::SweepStart) settings.start=value;
+        else if(_targetType==NumberPadTargetType::SweepEnd) settings.end=value;
+        else settings.limit=value;
+        return _system->SetSweepSettings(settings);
+    }
     if (_mode == SourceMode::Voltage)
     {
-        if (_targetType == NumberPadTargetType::SourceValue)
+        if (AllowSigned())
         {
             _system->SetVoltageSourceValue(value);
         }
@@ -452,7 +474,7 @@ void NumberPadPopup::ApplyValue(float value)
     }
     else
     {
-        if (_targetType == NumberPadTargetType::SourceValue)
+        if (AllowSigned())
         {
             _system->SetCurrentSourceValue(value);
         }
@@ -461,23 +483,25 @@ void NumberPadPopup::ApplyValue(float value)
             _system->SetVoltageLimitValue(value);
         }
     }
+    return true;
 }
 
 bool NumberPadPopup::AllowSigned() const
 {
-    return _targetType == NumberPadTargetType::SourceValue;
+    return _targetType == NumberPadTargetType::SourceValue ||
+           _targetType == NumberPadTargetType::SweepStart || _targetType == NumberPadTargetType::SweepEnd;
 }
 
 NumberPadUnitKind NumberPadPopup::GetUnitKind() const
 {
     if (_mode == SourceMode::Voltage)
     {
-        return (_targetType == NumberPadTargetType::SourceValue)
+        return (AllowSigned())
             ? NumberPadUnitKind::Voltage
             : NumberPadUnitKind::Current;
     }
 
-    return (_targetType == NumberPadTargetType::SourceValue)
+    return (AllowSigned())
         ? NumberPadUnitKind::Current
         : NumberPadUnitKind::Voltage;
 }
@@ -528,6 +552,7 @@ void NumberPadPopup::SetUnitScale(NumberPadUnitScale scale)
 
 void NumberPadPopup::AddDigit(char c)
 {
+    if (_replaceInput) ClearInput();
     const size_t len = strlen(_inputBuffer);
     if (len < (sizeof(_inputBuffer) - 1))
     {
@@ -539,6 +564,7 @@ void NumberPadPopup::AddDigit(char c)
 
 void NumberPadPopup::AddDecimalPoint()
 {
+    if (_replaceInput) ClearInput();
     if (strchr(_inputBuffer, '.') == nullptr)
     {
         AddDigit('.');
@@ -552,6 +578,7 @@ void NumberPadPopup::ToggleSign()
         return;
     }
 
+    if (_replaceInput) ClearInput();
     if (_inputBuffer[0] == '-')
     {
         _inputBuffer[0] = '+';
@@ -575,6 +602,7 @@ void NumberPadPopup::ToggleSign()
 
 void NumberPadPopup::Backspace()
 {
+    _replaceInput = false;
     size_t len = strlen(_inputBuffer);
     if (len > 1)
     {
@@ -590,6 +618,7 @@ void NumberPadPopup::Backspace()
 
 void NumberPadPopup::ClearInput()
 {
+    _replaceInput = false;
     SafeCopy(_inputBuffer, sizeof(_inputBuffer), AllowSigned() ? "+" : "");
     BufferToDisplay();
 }
@@ -602,7 +631,7 @@ void NumberPadPopup::Submit()
         return;
     }
 
-    ApplyValue(GetAsFloat());
+    if(!ApplyValue(GetAsFloat())) return;
     Close();
     if (_onClose != nullptr)
     {

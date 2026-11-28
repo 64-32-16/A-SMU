@@ -16,7 +16,6 @@ public:
     void SetSystem(SystemClass* system);
     SystemClass* GetSystem() const;
 
-    Button& GetHomeButton();
     Button& GetMenuButton();
 
     virtual void Draw() override;
@@ -29,7 +28,6 @@ private:
 private:
     SystemClass* _system;
     char _timeTextBuffer[9];
-    Button _homeButton;
     Button _menuButton;
     Label _triggerLabel;
     Label _controlLabel;

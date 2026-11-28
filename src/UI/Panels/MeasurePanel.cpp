@@ -45,6 +45,14 @@ MeasurePanel::MeasurePanel()
     _rangeButton.SetTextOptions(OPT_CENTER);
     _rangeButton.SetText("--");
 
+    _triggerButton.SetText("Trigger");
+    _triggerButton.SetFont(Theme::FontButton);
+    _triggerButton.SetBackgroundColor(Theme::MainButtonBackground);
+    _triggerButton.SetTextColor(Theme::MainButtonText);
+    _triggerButton.SetDisabledBackgroundColor(Theme::ButtonBackgroundDisabled);
+    _triggerButton.SetDisabledTextColor(Theme::TextMuted);
+    _triggerButton.SetCornerRadius(0);
+
     _functionButton.SetFont(Theme::FontButton);
     _functionButton.SetBackgroundColor(Theme::MainButtonBackground);
     _functionButton.SetCornerRadius(0);
@@ -59,6 +67,7 @@ MeasurePanel::MeasurePanel()
     AddChild(&_rangeLabel);
     AddChild(&_rangeValueLabel);
     AddChild(&_rangeButton);
+    AddChild(&_triggerButton);
     AddChild(&_functionButton);
 
     UpdateLayout();
@@ -105,6 +114,14 @@ MeasurePanel::MeasurePanel(int16_t x, int16_t y, int16_t w, int16_t h)
     _rangeButton.SetTextOptions(OPT_CENTER);
     _rangeButton.SetText("--");
 
+    _triggerButton.SetText("Trigger");
+    _triggerButton.SetFont(Theme::FontButton);
+    _triggerButton.SetBackgroundColor(Theme::MainButtonBackground);
+    _triggerButton.SetTextColor(Theme::MainButtonText);
+    _triggerButton.SetDisabledBackgroundColor(Theme::ButtonBackgroundDisabled);
+    _triggerButton.SetDisabledTextColor(Theme::TextMuted);
+    _triggerButton.SetCornerRadius(0);
+
     _functionButton.SetFont(Theme::FontButton);
     _functionButton.SetBackgroundColor(Theme::MainButtonBackground);
     _functionButton.SetCornerRadius(0);
@@ -119,6 +136,7 @@ MeasurePanel::MeasurePanel(int16_t x, int16_t y, int16_t w, int16_t h)
     AddChild(&_rangeLabel);
     AddChild(&_rangeValueLabel);
     AddChild(&_rangeButton);
+    AddChild(&_triggerButton);
     AddChild(&_functionButton);
 
     UpdateLayout();
@@ -170,6 +188,15 @@ void MeasurePanel::Draw()
     Panel::Draw();
 }
 
+void MeasurePanel::TouchEnd(int16_t x, int16_t y)
+{
+    if (!IsVisible() || !IsEnabled()) return;
+    const bool trigger = _triggerButton.IsVisible() && _triggerButton.IsEnabled() &&
+        _triggerButton.IsPressed() && _triggerButton.Contains(x, y);
+    Panel::TouchEnd(x, y);
+    if (trigger) _system->TriggerMeasurement();
+}
+
 void MeasurePanel::UpdateLayout()
 {
     const int16_t x = GetX();
@@ -184,6 +211,15 @@ void MeasurePanel::UpdateLayout()
     _rangeValueLabel.SetVisible(false);
     _rangeButton.SetBounds(x + 100, y + 128, 150, 47);
     _functionButton.SetBounds(x + w - 170, y + 128, 158, 47);
+    // Center the trigger in the free space between Range and Measure.
+    const int16_t triggerWidth = 150;
+    const int16_t gapLeft = _rangeButton.GetX() + _rangeButton.GetWidth();
+    const int16_t gapRight = _functionButton.GetX();
+    _triggerButton.SetBounds(gapLeft + (gapRight - gapLeft - triggerWidth) / 2,
+                            y + 128, triggerWidth, 47);
+    const bool manual = _system->GetTriggerSettings().mode == TriggerMode::Manual;
+    _triggerButton.SetVisible(manual);
+    _triggerButton.SetEnabled(manual && _system->IsTriggerAvailable() && !_system->IsSweepRunning());
     const bool showRange = _system->GetMeasureMode() != MeasureMode::Power;
     _rangeButton.SetVisible(showRange);
     _rangeLabel.SetVisible(showRange);

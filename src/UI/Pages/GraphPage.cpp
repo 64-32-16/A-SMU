@@ -48,7 +48,7 @@ GraphPage::GraphPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h),_sy
     _keys[15].SetBounds(wx+430,wy+322,140,58);
     _keys[16].SetBounds(wx+430,wy+256,140,58);_keys[16].SetText("Cancel");
     _editor.SetBounds(0,0,800,480);_editor.SetVisible(false);AddChild(&_editor);
-    _tabs.AddTab("Graph");_tabs.AddTab("Data");_tabs.AddTab("Scale");_tabs.AddTab("Trigger");
+    _tabs.AddTab("Graph");_tabs.AddTab("Data");_tabs.AddTab("Scale");
     _tabs.SetBounds(8,4,480,44);AddChild(&_tabs);
     SetVisible(false);Layout();
 }
@@ -87,8 +87,8 @@ void GraphPage::Layout()
     for(auto& b:_buttons) {b.SetVisible(false);b.SetEnabled(true);b.SetBackgroundColor(Theme::MainButtonBackground);}
     _tabs.SetVisible(true);
     Configure(4,"AUTO SCALE",650,8,142,36);
-    Configure(5,"BACK",8,52,80,34);Configure(6,"HOME",96,52,80,34);
-    if(_tabs.GetSelectedIndex()!=3) for(unsigned q=0;q<4;++q)
+    Configure(5,"MENU",8,52,80,34);Configure(6,"HOME",96,52,80,34);
+    for(unsigned q=0;q<4;++q)
     {
         Configure(7+q,names[q],192+q*146,52,138,34);
         if(q==_state.selected) _buttons[7+q].SetBackgroundColor(CurveColor(q));
@@ -128,12 +128,6 @@ void GraphPage::Layout()
         _buttons[_state.scrolling?15:16].SetBackgroundColor(Theme::SourceBlue);
         Format(_state.windowSeconds,"s",number,sizeof(number));snprintf(text,sizeof(text),"%s: %s",_state.scrolling?(_state.automaticWindow?"Auto window":"Window"):"Min span",number);Configure(17,text,480,304,296,44);
         if(_state.iv) {_buttons[15].SetEnabled(false);_buttons[16].SetEnabled(false);_buttons[17].SetEnabled(false);}
-    }
-    else
-    {
-        Configure(11,"Configure: not implemented",24,226,354,48);_buttons[11].SetEnabled(false);
-        Configure(12,"Single: not implemented",410,226,366,48);_buttons[12].SetEnabled(false);
-        Configure(13,"Templates: not implemented",24,294,354,48);_buttons[13].SetEnabled(false);
     }
 }
 void GraphPage::Format(double value,const char* unit,char* text,size_t size)
@@ -359,7 +353,8 @@ void GraphPage::DrawGraph()
     UiTiming::PlotWindow(xr.start);
 #endif
     const GraphPlot::Layout area{plotX,plotY,plotW,plotH,4,14,Theme::ToolbarText,_state.iv,false};
-    const bool any=GraphPlot::Draw(_state,_samples,_system->Buffer,_system->GetGraphSettings().style,area,colors);
+    const bool any=GraphPlot::Draw(_state,_samples,_system->Buffer,_system->GetGraphSettings().style,area,colors,
+        _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->HasSweepHistory());
     if(!any) Text(360,204,_count?"No visible valid curve":"Buffer empty",0xAAAAAA,26);
     if(_state.cursorMode!=GraphState::Off)
     {
@@ -440,13 +435,5 @@ void GraphPage::DrawSettings()
         snprintf(capacityText,sizeof(capacityText),"Full buffer = retained measurements (maximum %u readings).",
                  static_cast<unsigned>(_system->Buffer.GetCapacity()));
         Text(24,452,capacityText,0xAAAAAA);
-    }
-    else
-    {
-        Text(24,112,"Trigger control",Theme::SourceBlue,29);
-        Text(24,160,_system->GetSimulationEnabled()?"Current acquisition: continuous simulation":"Current acquisition: stored buffer");
-        Text(24,192,"No hardware trigger controller is implemented yet.");
-        Text(24,382,"The controls above are placeholders and do not change acquisition.");
-        Text(24,418,_system->GetOutputOn()?"Output: ON (unchanged by graph navigation)":"Output: OFF (unchanged by graph navigation)");
     }
 }

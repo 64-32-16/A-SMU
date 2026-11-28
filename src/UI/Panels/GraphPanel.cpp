@@ -49,7 +49,8 @@ void GraphPanel::Draw()
     GD.Vertex2f(GetX(),GetY());GD.Vertex2f(GetX()+GetWidth()-1,GetY()+GetHeight()-1);
     const uint32_t colors[4]={curveColor,curveColor,curveColor,curveColor};
     const GraphPlot::Layout area{plotX,plotY,plotW,plotH,GetX()+4,17,Theme::ToolbarText,false,true};
-    const bool any=GraphPlot::Draw(_state,samples,_system->Buffer,_system->GetGraphSettings().style,area,colors);
+    const bool any=GraphPlot::Draw(_state,samples,_system->Buffer,_system->GetGraphSettings().style,area,colors,
+        _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->HasSweepHistory());
     if(!any)
     {
         GD.ColorRGB(Theme::ToolbarText);

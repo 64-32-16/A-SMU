@@ -1,6 +1,7 @@
 #include <Arduino.h>
 
 #include "Core/Beeper.h"
+#include "Core/Hardware/EepromSettingsStorage.h"
 #include "Core/System.h"
 #include "Core/Hardware/SimulationAcquisition.h"
 #include "UI/Core/Container.h"
@@ -8,6 +9,8 @@
 #include "UI/Core/Theme.h"
 #include "UI/Pages/MainPage.h"
 #include "UI/Pages/MenuPage.h"
+#include "UI/Pages/TriggerPage.h"
+#include "UI/Pages/SweepPage.h"
 #include "UI/Pages/InfoPage.h"
 #include "UI/Pages/MeasureSettingsPage.h"
 #include "UI/Pages/SourceSettingsPage.h"
@@ -30,6 +33,7 @@
 constexpr uint32_t FRAME_TIME_MS = 33;
 constexpr uint32_t TOUCH_TIME_MS = 10;
 Hardware::SimulationAcquisition acquisition;
+EepromSettingsStorage settingsStorage;
 // Preserve Core 0's 8 KiB stack; Arduino-Pico allocates another 8 KiB for Core 1.
 bool core1_separate_stack = true;
 
@@ -44,6 +48,8 @@ constexpr uint8_t BEEPER_PIN = 9;
 
 Container root(0, 0, 800, 480);
 MainPage mainPage(0, 0, 800, 480);
+TriggerPage triggerPage(0,0,800,480);
+SweepPage sweepPage(0,0,800,480);
 MenuPage menuPage(0, 0, 800, 480);
 InfoPage infoPage(0,0,800,480);
 SourceSettingsPage sourceSettingsPage(0,0,800,480);
@@ -81,6 +87,8 @@ void UpdateCaptionFromMode()
 
 void ShowMainPage()
 {
+    sweepPage.SetVisible(false);
+    triggerPage.SetVisible(false);
     sourceSettingsPage.SetVisible(false);
     infoPage.SetVisible(false);
     systemSettingsPage.SetVisible(false);
@@ -169,6 +177,10 @@ void EditSourceSetting(SourceSettingsPage::Setting setting) {
         case SourceSettingsPage::Setting::OutputOff: outputOffStatePopup.Open();break;
     }
 }
+void OpenSweepPage(Button*) {ShowMainPage();mainPage.SetVisible(false);sweepPage.Open();}
+void BackFromSweep(Button*) {sweepPage.SetVisible(false);menuPage.Open();}
+void OpenTriggerPage(Button*) {ShowMainPage();mainPage.SetVisible(false);triggerPage.Open();}
+void BackFromTrigger(Button*) {triggerPage.SetVisible(false);menuPage.Open();}
 void OpenInfoPage(Button*) {
     ShowMainPage();mainPage.SetVisible(false);infoPage.Open();
 }
@@ -334,29 +346,25 @@ void setup()
     Beeper.SetClickAllowed([](){return System.GetUserInterfaceSettings().keyClick;});
 
     System.Reset();
+    System.BeginPersistentSettings(settingsStorage);
+    Serial.println(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Loaded?
+        "Settings loaded from EEPROM":System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error?
+        "ERROR: settings storage unavailable":"Settings defaults (empty/invalid EEPROM)");
+    GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
     System.SetSimulationEnabled(true);
     // GUI development currently assumes an always-enabled simulated output.
     System.SetOutputOn(true);
-    System.SetMeasureMode(MeasureMode::Voltage);
-    System.SetSenseMode(SenseMode::Local);
-    System.SetMeasureAutoUnit(true);
-    System.SetVoltageSourceValue(0.0f);
-    System.SetVoltageLimitValue(0.0f);
-    System.SetCurrentSourceValue(0.0f);
-    System.SetCurrentLimitValue(0.0f);
-    System.SetSourceMode(SourceMode::Voltage);
-
     mainPage.SetSystem(&System);
     sourceRangePopup.SetSystem(&System);
     sourceModePopup.SetSystem(&System);
     resistanceRangePopup.SetSystem(&System);
     numberPadPopup.SetSystem(&System);
+    sweepPage.SetNumberPad(&numberPadPopup);
     measureModePopup.SetSystem(&System);
     outputOffStatePopup.SetSystem(&System);
     xyGraphPopup.SetSystem(&System);
     measureModePopup.SetOnClose(OnMeasureModePopupClosed);
     SourcePanel& sourcePanel = mainPage.GetSourcePanel();
-    mainPage.GetHeaderPanel().GetHomeButton().SetOnClick(OpenMainPage);
     mainPage.GetHeaderPanel().GetMenuButton().SetOnClick(OpenMenu);
     menuPage.SetOnHome(OpenMainPage);
     menuPage.SetOnSourceSettings(OpenSourceSettingsPage);
@@ -372,6 +380,10 @@ void setup()
     systemSettingsPage.SetSystem(&System);
     systemSettingsPage.SetOnBack(BackFromSystemSettings);
     systemSettingsPage.SetOnHome(OpenMainPage);
+    menuPage.SetOnSweep(OpenSweepPage);sweepPage.SetOnBack(BackFromSweep);sweepPage.SetOnHome(OpenMainPage);
+    menuPage.SetOnTrigger(OpenTriggerPage);
+    triggerPage.SetOnSweep(OpenSweepPage);
+    triggerPage.SetOnBack(BackFromTrigger);triggerPage.SetOnHome(OpenMainPage);
     menuPage.SetOnMeasureSettings(OpenMeasureSettingsPage);
     measureSettingsPage.SetSystem(&System);
     measureSettingsPage.SetOnRange(OpenMeasureSettingsRange);
@@ -410,6 +422,8 @@ void setup()
 
     root.AddChild(&mainPage);
     root.AddChild(&menuPage);
+    root.AddChild(&triggerPage);
+    root.AddChild(&sweepPage);
     root.AddChild(&infoPage);
     root.AddChild(&sourceSettingsPage);
     root.AddChild(&measureSettingsPage);
@@ -514,6 +528,17 @@ void loop()
 
     // Publish control changes before drawing; keep the history stable for the frame.
     UI_TIMED(System, System.Execute());
+    // Persist after input dispatch and before drawing. Slider edits defer until release.
+    // No acquisition mutex is held while EEPROM parks Core 1.
+    // Flash commit disables interrupts, including the beeper timeout. Let the
+    // current tone finish first; retry next loop without blocking or a save delay.
+    if(!Beeper.IsActive()) {
+        const auto previousStorageStatus=System.GetSettingsStorageStatus();
+        if(System.ServicePersistentSettings(millis())) Serial.println("Settings saved to EEPROM");
+        else if(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error &&
+                previousStorageStatus!=SettingsPersistence::Status::Error)
+            Serial.println("ERROR: settings save failed; retry pending");
+    }
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
     if ((now - lastFrameMs) < FRAME_TIME_MS) return;
     bool frameReady;

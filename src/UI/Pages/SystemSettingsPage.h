@@ -6,7 +6,8 @@
 class SystemSettingsPage : public Panel {
 public:
     SystemSettingsPage(int16_t x,int16_t y,int16_t w,int16_t h);
-    void SetSystem(SystemClass* system) {_system=system?system:&System;}
+    void SetSystem(SystemClass* system) {EndSliderEdit();_system=system?system:&System;}
+    void SetVisible(bool visible) {if(!visible) EndSliderEdit();Panel::SetVisible(visible);}
     void SetOnBack(ButtonClickHandler h) {_buttons[0].SetOnClick(h);}
     void SetOnHome(ButtonClickHandler h) {_buttons[1].SetOnClick(h);}
     void Open();
@@ -17,6 +18,7 @@ public:
 private:
     void Layout();
     void MoveSlider(int x);
+    void EndSliderEdit();
     static bool AcceptDimmer(void*,double);
     SystemClass* _system=&System;
     Button _buttons[8];

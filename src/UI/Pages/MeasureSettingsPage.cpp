@@ -19,7 +19,7 @@ void Field(int right,int y,const char* title,const char* hint) {
 }
 MeasureSettingsPage::MeasureSettingsPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h) {
     SetShowBackground(false);SetShowTitle(false);SetShowBorder(false);SetVisible(false);
-    Style(_back);_back.SetText("BACK");AddChild(&_back);
+    Style(_back);_back.SetText("MENU");AddChild(&_back);
     Style(_home);_home.SetText("HOME");AddChild(&_home);
     for(auto& b:_choices) {Style(b);AddChild(&b);}
     for(auto& b:_values) {Style(b);AddChild(&b);}
