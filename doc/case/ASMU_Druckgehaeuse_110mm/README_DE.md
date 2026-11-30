@@ -1,4 +1,4 @@
-# A-SMU – Druckgehäuse 110 mm, Revision 28.11.2026, Stand 2
+# A-SMU – Druckgehäuse 110 mm, Revision 28.11.2026, Stand 3 – Rückplatte
 
 **Außenmaße B × H × T: 240 × 110 × 300 mm.** Einheiten mm.
 Diese Revision ersetzt die 100-mm-Druckvariante. Sie ändert keine Metall-CAD-Dateien.
@@ -72,6 +72,42 @@ nicht vollständig abgebildet.
 - Der Deckelsteg hat zu den äußeren Lüftungsschlitzen passende Durchbrüche;
   er verschließt die Lüftung nicht. Die Schlitze bleiben 2 × 40 mm groß.
 
+## Rückplatte: Netzbuchse und Lüfter
+
+**Maßbezug ist die Rückansicht von außen**, also links/rechts wie beim Blick
+auf die Rückseite des Geräts. Alle Abstände gelten ab Gehäuseaußenkante,
+nicht ab der um 3,2 mm eingerückten Plattenkante.
+
+| Element | Ausführung und Lage |
+| --- | --- |
+| Kaltgeräte-Ausschnitt | 61 mm waagerecht × 30 mm hoch, vier Ecken R 2,5 mm |
+| Ausschnitt unten | Unterkante 20 mm über dem Gehäuseboden |
+| Ausschnitt links | Linke Kante 20 mm von links; dieser nicht angegebene Abstand wurde angenommen |
+| Lüfterreferenz | 60 × 60 mm, Mittelpunkt 45 mm über Boden und 60 mm von rechts |
+| Lüftungsfeld | 70 × 70 mm um diesen Mittelpunkt, von 10 bis 80 mm Höhe |
+| Einzelschlitze | 18 waagerechte, abgerundete Schlitze, 70 mm lang und 2 mm breit; 2 mm Materialstege dazwischen |
+
+Für den Kaltgeräteanschluss werden die vom Nutzer genannten 61 × 30 mm als
+**Ausschnittmaße** verwendet. Rastnasen, Schraublaschen und Einbautiefe des
+konkreten Steckertyps sind nicht angegeben und daher nicht modelliert.
+Ebenso fehlen Lochabstand und Bohrungsdurchmesser des Lüfters; dessen
+Befestigungsbohrungen sind noch zu ergänzen. Das gestrichelte 60-mm-Quadrat
+in der Vorschau zeigt nur die Lüfter-Kontur, keinen zusätzlichen Ausschnitt.
+
+Im globalen CAD-Koordinatensystem ist die Rückansicht gespiegelt: Für den
+Abstand u von links in Rückansicht gilt global X = 240 − u. Deshalb liegt
+der Netzbuchsenausschnitt bei global X = 159 … 220 mm, Z = 20 … 50 mm;
+der Lüftermittelpunkt bei global X = 60 mm und Z = 45 mm.
+
+Die Rückplatte hat 19 geschlossene Durchbrüche: einen für die Kaltgerätebuchse
+und 18 für die Lüftung. Ausschnittmaße, Rundungsradius, Positionen, Freiraum
+zueinander und zu den Plattenrändern sowie entnommenes Volumen wurden geprüft.
+Die angegebene Lüftergröße ersetzt keine thermische oder Luftdurchsatzprüfung.
+
+`CAD/ASMU_Rueckplatte_Vorschau.png` ist eine bemaßte Rückansicht aus der
+aktuell modellierten Plattengeometrie. `CAD/Rueckplatte.step` und
+`STL/Rueckplatte.stl` enthalten die aktualisierte Platte.
+
 ## Drucksatz
 
 Der Ordner `STL` enthält zehn Hauptteile und ein kleines Hülsen-Teststück.
@@ -121,7 +157,8 @@ im Slicer die Einzel-STLs verwenden.
 
 Zum Öffnen die acht oberen Seitenschrauben lösen und den Deckel samt seinem
 Quersteg nach oben abheben. Die Platten können danach aus den Nuten gezogen werden.
-Die Rückplatte bleibt geschlossen; Lüfter- und Steckerausschnitte folgen später.
+Die Rückplatte enthält jetzt den Kaltgeräte-Ausschnitt und das Lüftungsschlitzfeld.
+Das Lüfter-Bohrbild ist noch nicht angegeben; es wurden keine Befestigungslöcher erfunden.
 
 ## CAD, Quellparameter und Prüfung
 

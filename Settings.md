@@ -1,16 +1,16 @@
 # EEPROM-Konfiguration
 
-Stand: 28.11.2026. Aktuelle Nutzerentscheidung: bestätigte Änderungen sofort speichern, Live-Regler erst beim Loslassen.
+Stand: 29.11.2026. Aktuelle Nutzerentscheidung: bestätigte Änderungen sofort speichern, Live-Regler erst beim Loslassen.
 
 ## Gespeicherte Werte
 
 | Bereich | Inhalt |
 | --- | --- |
 | Measure Settings | Messfunktion V/I/R/P, U-/I-Range-Modus AUTO/MANUAL, manuelle U-/I-Bereiche, Widerstandsbereich und NPLC |
-| Source Settings | Source-Modus, gemeinsame Bereiche, Spannungs- und Stromsollwert, Spannungs- und Stromlimit, Output Off State (Z-High/Standard/Zero) |
+| Source Settings | Source-Modus, gemeinsame Bereiche, die zwei vorzeichenbehafteten Stellwerte V_SET und I_SET, Output Off State (Z-High/Standard/Zero) |
 | System Settings | KeyClick, Backlight-Prozent und Dimmer-Minuten |
 
-Beide Source-Sollwerte und beide Limits bleiben erhalten, auch wenn der andere Source-Modus aktiv ist. Measure und Source besitzen gemeinsame U/I-Bereiche; diese werden nur einmal gespeichert. Bei AUTO wird der Bereichsmodus gespeichert, nicht der laufend aufgelöste Hardwarebereich. Dieser wird beim Laden aus Sollwerten und Limits neu ermittelt.
+Beim Source-Moduswechsel bleiben die Beträge von V_SET und I_SET erhalten. Der neue Sollwert übernimmt das Vorzeichen des bisherigen aktiven Sollwerts; dadurch bleibt die Ausgangsrichtung erhalten. Source-Zugriffe liefern den vorzeichenbehafteten Stellwert, Limit-Zugriffe seinen Betrag. Limit-Änderungen erhalten das vorhandene Vorzeichen. Es gibt keine getrennten gespeicherten Source-/Limit-Werte. Measure und Source besitzen gemeinsame U/I-Bereiche; diese werden nur einmal gespeichert. Bei AUTO wird der Bereichsmodus gespeichert, nicht der laufend aufgelöste Hardwarebereich. Dieser wird beim Laden aus Sollwerten und Limits neu ermittelt.
 
 Output-State bezeichnet **Output Off State**, nicht den momentanen Ausgangsstatus ON/OFF. Der bestehende GUI-Entwicklungsstart mit eingeschalteter Simulation bleibt erhalten; die Persistenz selbst schaltet keinen Ausgang ein.
 
@@ -35,9 +35,11 @@ GUI-Seiten öffnen/schließen ausschließlich die Bearbeitung im System-Layer un
 
 Startup: `System.Reset()` → `BeginPersistentSettings(storage)` → Backend aktivieren → GUI verwenden. Feste Setup-Zuweisungen von Modus, Sollwerten und Limits wurden entfernt, damit sie die geladenen Werte nicht überschreiben.
 
-Das explizite Little-Endian-Format ist derzeit 48 Byte groß und enthält Magic, Version, Datensatzlänge, feste Feldpositionen, 32-Bit-Floats, reservierte Bytes und CRC-32. Es wird kein C++-Objekt mit compilerabhängigem Padding gespeichert.
+Das explizite Little-Endian-Format (Version 2) ist weiterhin 48 Byte groß und enthält Magic, Version, Datensatzlänge, feste Feldpositionen, 32-Bit-Floats, reservierte Bytes und CRC-32. Es wird kein C++-Objekt mit compilerabhängigem Padding gespeichert.
 
-Vor der vollständigen Übernahme werden Struktur, Version, Prüfsumme, Enumerationen, NPLC, Helligkeit, Dimmer und endliche Werte innerhalb der physikalischen Spannungs-/Stromgrenzen geprüft. Inaktive Source-Werte können nach Widerstands-Presets außerhalb des momentan ausgewählten Bereichs liegen; sie werden deshalb gegen die Gerätegrenzen geprüft. Die interaktiven Setter werden beim Laden nicht einzeln durchlaufen, da ihre Preset-/Bereichsnebenwirkungen gespeicherte Werte verändern könnten.
+Version 2 speichert V_SET bei Offset 24 und I_SET bei Offset 32; die ehemaligen Limit-Felder bei 28 und 36 sind reserviert und null. Gültige Version-1-Datensätze werden anhand des gespeicherten Source-Modus migriert: Voltage übernimmt Spannungssollwert und Stromlimit, Current übernimmt Spannungslimit und Stromsollwert. Die beiden damals inaktiven Werte entfallen. Der nächste Speicher-Service schreibt Version 2; Ausgang und Trigger bleiben ausgeschaltet beziehungsweise im Startzustand.
+
+Vor der vollständigen Übernahme werden Struktur, Version, Prüfsumme, Enumerationen, NPLC, Helligkeit, Dimmer und endliche Werte innerhalb der physikalischen Spannungs-/Stromgrenzen geprüft. I_SET kann größer als der ausgewählte Strommessbereich sein; sie werden deshalb gegen die Gerätegrenzen geprüft. Die interaktiven Setter werden beim Laden nicht einzeln durchlaufen, da ihre Preset-/Bereichsnebenwirkungen gespeicherte Werte verändern könnten.
 
 Bei leerem, beschädigtem oder unbekanntem Format bleiben die zuvor gesetzten Defaults aktiv. Ausgangsfreigabe und Triggerzustand werden nicht geladen. Spätere Formaterweiterungen benötigen eine Migration oder einen dokumentierten Default-Fallback.
 

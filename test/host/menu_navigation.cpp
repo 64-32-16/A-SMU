@@ -104,7 +104,7 @@ int main()
             Tap(page, page.GetChild(1)); assert(homeCalls == count);
             Tap(page, page.GetChild(0)); Draw(page); assert(Has("MENU"));
         }
-    assert(count == 13);
+    assert(count == 14);
     Tap(page, page.GetChild(1)); assert(homeCalls == count+1);
     SystemClass system;system.SetSimulationEnabled(true);
     MeasureSettingsPage settings(0,0,800,480);settings.SetSystem(&system);
@@ -322,5 +322,5 @@ int main()
     assert(System.GetSweepSettings().start==1 && System.GetVoltageSourceValue()==homeVoltage);
     Tap(sweep,sweep.GetChild(6));assert(sweep.GetChild(10)->IsVisible());
     Tap(sweep,sweep.GetChild(9));assert(!System.IsSweepRunning()); // modal blocks start
-    puts("PASS: 13 routes and trigger controls, BACK/HOME, hidden groups, bounds, uniform sizes, press feedback, cancelled click");
+    puts("PASS: 14 routes and trigger controls, BACK/HOME, hidden groups, bounds, uniform sizes, press feedback, cancelled click");
 }

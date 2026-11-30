@@ -41,13 +41,13 @@ int main() {
             assert(system.GetCurrentRange() == ranges[i + 1]);
         }
     }
-    // A smaller measurement range must preserve compliance; source bounds remain separate.
+    // A smaller measurement range preserves the single I_SET, including its source alias.
     system.Reset();
     system.SetCurrentRange(CurrentRange::Range1A);
     system.SetCurrentSourceValue(0.2f);
     system.SetCurrentLimitValue(0.3f);
     system.SetCurrentRange(CurrentRange::Range10uA);
-    near(system.GetCurrentSourceValue(), 0);
+    near(system.GetCurrentSourceValue(), 0.3f);
     near(system.GetCurrentLimitValue(), 0.3f);
     // AUTO respects all current values, and can shrink after they change.
     system.Reset();
@@ -55,7 +55,7 @@ int main() {
     system.SetCurrentSourceValue(0.2f);
     system.SetCurrentLimitValue(1e-6f);
     system.SetCurrent(0.0f);
-    assert(system.GetCurrentRange() == CurrentRange::Range1A);
+    assert(system.GetCurrentRange() == CurrentRange::Range10uA);
     system.SetCurrentSourceValue(0.0f);
     assert(system.GetCurrentRange() == CurrentRange::Range10uA);
     system.SetCurrent(-0.002f);
@@ -70,5 +70,31 @@ int main() {
         system.SetResistanceRange(range);
         assert(system.GetCurrentLimitValue() <= system.GetCurrentLimitMax());
     }
+    // Mode changes preserve both signed setpoints; limits expose only magnitude.
+    system.Reset();system.SetVoltageSourceValue(-4);system.SetCurrentSourceValue(-.02f);
+    for(auto mode : {SourceMode::Current,SourceMode::Voltage,SourceMode::Current}) {
+        system.SetSourceMode(mode);
+        near(system.GetVoltageSetpoint(),-4);near(system.GetCurrentSetpoint(),-.02f);
+        near(system.GetVoltageLimitValue(),4);near(system.GetCurrentLimitValue(),.02f);
+    }
+    system.SetVoltageLimitValue(3);system.SetCurrentLimitValue(.01f);
+    near(system.GetVoltageSourceValue(),-3);near(system.GetCurrentSourceValue(),-.01f);
+    system.SetVoltageLimitValue(-1);system.SetCurrentLimitValue(-.1f);
+    near(system.GetVoltageSetpoint(),-3);near(system.GetCurrentSetpoint(),-.01f);
+    // Opposite inactive signs are replaced by the active source direction on switch.
+    system.Reset();system.SetVoltageSourceValue(-5);system.SetCurrentLimitValue(.01f);
+    system.SetSourceMode(SourceMode::Current);
+    near(system.GetCurrentSourceValue(),-.01f);near(system.GetVoltageLimitValue(),5);
+    system.SetSourceMode(SourceMode::Voltage);
+    near(system.GetVoltageSourceValue(),-5);near(system.GetCurrentLimitValue(),.01f);
+    system.SetSourceMode(SourceMode::Current);system.SetCurrentSourceValue(.01f);
+    system.SetSourceMode(SourceMode::Voltage);near(system.GetVoltageSourceValue(),5);
+    system.SetVoltageSourceValue(-0.0f);system.SetSourceMode(SourceMode::Current);
+    near(system.GetCurrentSourceValue(),-.01f);
+    system.SetCurrentSourceValue(-0.0f);system.SetSourceMode(SourceMode::Voltage);
+    assert(signbit(system.GetVoltageSourceValue()));
+    // Re-selecting the active mode cannot normalize or overwrite its source sign.
+    system.SetVoltageSourceValue(2);system.SetSourceMode(SourceMode::Voltage);
+    near(system.GetVoltageSourceValue(),2);
     puts("PASS: manual bounds, signed input, AUTO transitions, range reset, resistance presets");
 }

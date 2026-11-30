@@ -62,10 +62,8 @@ void SystemClass::Reset()
 
     _measurement.Voltage = 0.0f;
     _measurement.Current = 0.0f;
-    _voltageSourceValue = 0.0f;
-    _voltageLimitValue = 0.0f;
-    _currentSourceValue = 0.0f;
-    _currentLimitValue = 0.0f;
+    _voltageSetpoint = 0.0f;
+    _currentSetpoint = 0.0f;
     _triggerSettings=TriggerSettings();_trigger=TriggerController();
     _nplcProfile=MeasurementTiming::Default;
     _simulationSettings=Hardware::SimulationSettings();
@@ -154,8 +152,8 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
                 _measurement=sample;Buffer.AddSample(sample);received=true;
             }
             if(received && !IsSweepRunning()) {
-                AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_sourceMode==SourceMode::Voltage?_voltageSourceValue:_voltageLimitValue)));
-                AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),_sourceMode==SourceMode::Current?fabsf(_currentSourceValue):0));
+                AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_voltageSetpoint)));
+                AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),fabsf(_currentSetpoint)));
                 _acquisition->Configure(true,MakeHardwareRequest(),_simulationSettings);
             }
         }
@@ -199,8 +197,8 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
     _trigger.Complete(nowUs,_triggerSettings.mode!=TriggerMode::Auto);
     _manualCompleted=_trigger.Completed();
     // Auto range uses the actual shared measurement; it never changes compliance.
-    AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_sourceMode==SourceMode::Voltage?_voltageSourceValue:_voltageLimitValue)));
-    AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),_sourceMode==SourceMode::Current?fabsf(_currentSourceValue):0));
+    AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_voltageSetpoint)));
+    AutoAdjustCurrentRangeForValue(fmaxf(fabsf(sample.Current),fabsf(_currentSetpoint)));
     // The ideal simulator can immediately re-evaluate after an auto-range change.
     // A real ADC must retain its first completed sample and use the new range next cycle.
     if(_backend==&_simulator && _triggerSettings.mode==TriggerMode::Auto) {_backend->Apply(MakeHardwareRequest());_backend->Read(now,sample);}
@@ -212,10 +210,13 @@ Hardware::Request SystemClass::MakeHardwareRequest() const
     Hardware::Request request;
     request.trigger=_triggerSettings;request.trigger.suspended=_acquisitionIdle;
     request.nplcProfile=_nplcProfile;
-    request.voltage=_sourceMode==SourceMode::Voltage?_voltageSourceValue:_currentSourceValue;
-    request.compliance=_sourceMode==SourceMode::Voltage?_currentLimitValue:_voltageLimitValue;
+    // Translate the active signed source and unsigned limit to the physical pair.
+    // Analog MIN/MAX always receives a signed voltage and a positive current bound.
+    request.voltage=_sourceMode==SourceMode::Voltage?_voltageSetpoint:
+        copysignf(fabsf(_voltageSetpoint),_currentSetpoint);
+    request.compliance=fabsf(_currentSetpoint);
     request.voltageRange=GetVoltageRangeMax(_voltageRange);request.currentRange=GetCurrentRangeMax(_currentRange);
-    request.output=_outputOn;request.voltageMode=_sourceMode==SourceMode::Voltage;
+    request.output=_outputOn;request.voltageMode=true;
     if(IsSweepRunning()) {
         request.sweep=_sweepSettings;request.sweepActive=true;request.sweepId=_sweepCommandId;
         request.voltage=_sweepSettings.start;request.compliance=_sweepSettings.limit;
@@ -284,16 +285,10 @@ void SystemClass::SetVoltageRange(VoltageRange range)
         RecalculateAutoVoltageRange();
     }
 
-    if (_voltageSourceValue < GetVoltageSourceMin() ||
-        _voltageSourceValue > GetVoltageSourceMax())
+    if (_voltageSetpoint < GetVoltageSourceMin() ||
+        _voltageSetpoint > GetVoltageSourceMax())
     {
-        _voltageSourceValue = 0.0f;
-    }
-
-    if (_voltageLimitValue < GetVoltageLimitMin() ||
-        _voltageLimitValue > GetVoltageLimitMax())
-    {
-        _voltageLimitValue = 0.0f;
+        _voltageSetpoint = 0.0f;
     }
 }
 
@@ -329,13 +324,7 @@ void SystemClass::SetCurrentRange(CurrentRange range)
         RecalculateAutoCurrentRange();
     }
 
-    if (_currentSourceValue < GetCurrentSourceMin() ||
-        _currentSourceValue > GetCurrentSourceMax())
-    {
-        _currentSourceValue = 0.0f;
-    }
-
-
+    // The current measurement range must not alter I_SET (also the compliance).
 }
 
 ResistanceRange SystemClass::GetResistanceRange() const
@@ -359,8 +348,15 @@ SourceMode SystemClass::GetSourceMode() const
 
 void SystemClass::SetSourceMode(SourceMode mode)
 {
-    if(IsSweepRunning()) return;
-    _hardwareDirty=true;
+    if(IsSweepRunning() || mode==_sourceMode) return;
+    if(mode!=SourceMode::Voltage && mode!=SourceMode::Current) return;
+    // Preserve magnitudes and the old active source polarity, including signed zero.
+    // Do not use range-validating setters: an existing limit may exceed a measure range.
+    if(mode==SourceMode::Current)
+        _currentSetpoint=copysignf(fabsf(_currentSetpoint),_voltageSetpoint);
+    else
+        _voltageSetpoint=copysignf(fabsf(_voltageSetpoint),_currentSetpoint);
+    // The resolved hardware pair is unchanged; no acquisition restart is needed.
     _sourceMode = mode;
 }
 
@@ -484,7 +480,7 @@ float SystemClass::GetPower() const
 
 float SystemClass::GetVoltageSourceValue() const
 {
-    return _voltageSourceValue;
+    return _voltageSetpoint;
 }
 
 void SystemClass::SetVoltageSourceValue(float value)
@@ -498,7 +494,7 @@ void SystemClass::SetVoltageSourceValue(float value)
     }
 
     AutoAdjustVoltageRangeForValue(value);
-    _voltageSourceValue = value;
+    _voltageSetpoint = value;
 }
 
 float SystemClass::GetVoltageSourceMin() const
@@ -525,7 +521,7 @@ float SystemClass::GetVoltageSourceMax() const
 
 float SystemClass::GetVoltageLimitValue() const
 {
-    return _voltageLimitValue;
+    return fabsf(_voltageSetpoint);
 }
 
 void SystemClass::SetVoltageLimitValue(float value)
@@ -539,7 +535,7 @@ void SystemClass::SetVoltageLimitValue(float value)
     }
 
     AutoAdjustVoltageRangeForValue(value);
-    _voltageLimitValue = value;
+    _voltageSetpoint = copysignf(value,_voltageSetpoint);
 }
 
 float SystemClass::GetVoltageLimitMin() const
@@ -566,7 +562,7 @@ float SystemClass::GetVoltageLimitMax() const
 
 float SystemClass::GetCurrentSourceValue() const
 {
-    return _currentSourceValue;
+    return _currentSetpoint;
 }
 
 void SystemClass::SetCurrentSourceValue(float value)
@@ -579,7 +575,7 @@ void SystemClass::SetCurrentSourceValue(float value)
         return;
     }
 
-    _currentSourceValue = value;
+    _currentSetpoint = value;
     RecalculateAutoCurrentRange();
 }
 
@@ -602,7 +598,7 @@ float SystemClass::GetCurrentSourceMax() const
 
 float SystemClass::GetCurrentLimitValue() const
 {
-    return _currentLimitValue;
+    return fabsf(_currentSetpoint);
 }
 
 void SystemClass::SetCurrentLimitValue(float value)
@@ -615,7 +611,7 @@ void SystemClass::SetCurrentLimitValue(float value)
         return;
     }
 
-    _currentLimitValue = value;
+    _currentSetpoint = copysignf(value,_currentSetpoint);
     RecalculateAutoCurrentRange();
 }
 
@@ -769,30 +765,30 @@ void SystemClass::ApplyResolvedResistanceRange(ResistanceRange range)
         case ResistanceRange::Range10Ohm:
             _voltageRange = VoltageRange::Range5V;
             _currentRange = CurrentRange::Range100mA;
-            _voltageSourceValue = 1.0f;
-            _currentLimitValue = 0.1f;
+            _voltageSetpoint = 1.0f;
+            _currentSetpoint = 0.1f;
             break;
 
         case ResistanceRange::Range100Ohm:
             _voltageRange = VoltageRange::Range5V;
             _currentRange = CurrentRange::Range100mA;
-            _voltageSourceValue = 1.0f;
-            _currentLimitValue = 0.01f;
+            _voltageSetpoint = 1.0f;
+            _currentSetpoint = 0.01f;
             break;
 
         case ResistanceRange::Range1kOhm:
             _voltageRange = VoltageRange::Range5V;
             _currentRange = CurrentRange::Range1mA;
-            _voltageSourceValue = 1.0f;
-            _currentLimitValue = 0.001f;
+            _voltageSetpoint = 1.0f;
+            _currentSetpoint = 0.001f;
             break;
 
         case ResistanceRange::Range100kOhm:
         default:
             _voltageRange = VoltageRange::Range30V;
             _currentRange = CurrentRange::Range1mA;
-            _voltageSourceValue = 10.0f;
-            _currentLimitValue = 0.0001f;
+            _voltageSetpoint = 10.0f;
+            _currentSetpoint = 0.0001f;
             break;
     }
 }
@@ -865,8 +861,7 @@ void SystemClass::RecalculateAutoVoltageRange()
         return;
     }
 
-    const float maxValue = fmaxf(fmaxf(fabsf(_measurement.Voltage), fabsf(_voltageSourceValue)),
-                                fabsf(_voltageLimitValue));
+    const float maxValue = fmaxf(fabsf(_measurement.Voltage), fabsf(_voltageSetpoint));
     AutoAdjustVoltageRangeForValue(maxValue);
 }
 
@@ -877,8 +872,7 @@ void SystemClass::RecalculateAutoCurrentRange()
         return;
     }
 
-    const float maxValue = fmaxf(fmaxf(fabsf(_measurement.Current), fabsf(_currentSourceValue)),
-                                fabsf(_currentLimitValue));
+    const float maxValue = fmaxf(fabsf(_measurement.Current), fabsf(_currentSetpoint));
     AutoAdjustCurrentRangeForValue(maxValue);
 }
 
@@ -918,6 +912,12 @@ void SystemClass::ClearMeasurementBuffer()
     if(_acquisition) _acquisition->Clear();
     _acquisitionStats=Hardware::AcquisitionStats();
     Buffer.Reset();
+}
+
+bool SystemClass::SetIVGraphStyle(GraphStyle style)
+{
+    if(style!=GraphStyle::Lines && style!=GraphStyle::Points && style!=GraphStyle::Both) return false;
+    _graphSettings.ivStyle=style;return true;
 }
 
 bool SystemClass::SetGraphStyle(GraphStyle style)

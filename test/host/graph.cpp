@@ -16,6 +16,7 @@
 #include "UI/Core/PlotRaster.h"
 #include "UI/Core/PlotVector.h"
 #include "UI/Core/DisplayFormat.h"
+#include "UI/Core/Theme.h"
 
 static std::vector<std::string> texts;
 GDClass GD; BeeperClass Beeper;
@@ -251,7 +252,7 @@ int main()
         assert(traceCalls==4 && lastPreferVectors && lastPoints.size()==BufferClass::Capacity/2);
         stable.SetGraphStyle(GraphStyle::Points);menu.Draw();
         assert(!lastPreferVectors && !lastLines && lastDots && lastPoints.size()==BufferClass::Capacity);
-        stable.SetGraphStyle(GraphStyle::Both);Press(menu,1);Press(menu,16);Press(menu,0);
+        stable.SetIVGraphStyle(GraphStyle::Both);menu.Open(true);menu.Draw();
         assert(lastPreferVectors && lastLines && lastDots && lastPoints.size()==BufferClass::Capacity/2);
         stable.ClearMeasurementBuffer();stable.Buffer.AddSample(50000,77,.001f);panel.Draw();
         assert(lastPoints.size()==1);Near(lastPoints[0].y,77);
@@ -643,11 +644,10 @@ int main()
     assert(resetPanel.GetGraphState().timeOrigin==700000 && resetPage.GetGraphState().timeOrigin==700000);
     Near(resetPage.GetGraphState().X().start,ceil((totalReadings-1-40)/4.0)*4);
     // Clearing from Graph/Data also resets the time axis while I-V is selected.
-    resetPage.GetTabs().SetSelectedIndex(1);resetPage.Draw();Press(resetPage,16);
-    Press(resetPage,17);
+    resetPage.Open(true);resetSystem.ClearMeasurementBuffer();resetPage.Draw();
     Near(resetPage.GetGraphState().x[0].start,0);
     resetSystem.Buffer.AddSample(2000000,2,0.2f);
-    Press(resetPage,15);resetPage.GetTabs().SetSelectedIndex(0);resetPage.Draw();resetPanel.Draw();
+    resetPage.Open();resetPage.GetTabs().SetSelectedIndex(0);resetPage.Draw();resetPanel.Draw();
     Near(resetPage.GetGraphState().X().start,0);Near(resetPanel.GetGraphState().X().start,0);
     Near(lastPoints.front().x,0);
 
@@ -768,12 +768,12 @@ int main()
         assert(lastPreferVectors==(style!=1));Press(page,1);
     }
     Press(page,14);assert(system.GetGraphSettings().style==GraphStyle::Both);
-    Press(page,16);assert(page.GetGraphState().iv);Press(page,15);assert(!page.GetGraphState().iv);Near(page.GetGraphState().X().division,manualDivision);
-    Press(page,16);Press(page,0); // Pinch also works on the I/V axes.
+    page.Open(true);assert(page.GetGraphState().iv);page.Open();assert(!page.GetGraphState().iv);Near(page.GetGraphState().X().division,manualDivision);
+    page.Open(true);page.Draw(); // Pinch also works on the I/V axes.
     const auto ivBefore=page.GetGraphState().X();
     page.HandleMultiTouch(fingers(350,220,450,220));page.HandleMultiTouch(fingers(300,220,500,220));
     Near(page.GetGraphState().X().division,ivBefore.division/2);page.HandleMultiTouch(released);
-    Press(page,1);Press(page,15);Near(page.GetGraphState().X().division,manualDivision);
+    page.Open();Near(page.GetGraphState().X().division,manualDivision);
     Press(page,2);Press(page,12);
     auto* editor=static_cast<Panel*>(page.GetChild(29));assert(editor->IsVisible());
     assert(modalDraws>0);
@@ -1182,6 +1182,51 @@ int main()
         for(unsigned q=0;q<4;++q) {
             Press(colorPage,7+q);assert(lastTraceColor==expected[q]);
         }
+    }
+    // Independent I/V route, preferences, log gaps, physical bounds and cursor values.
+    {
+        SystemClass sys;
+        sys.Buffer.AddSample(0,0,0);sys.Buffer.AddSample(1,0.01f,1e-6f);
+        sys.Buffer.AddSample(2,0.1f,-1e-5f);sys.Buffer.AddSample(3,1,1e-3f);
+        GraphPage view(0,0,800,480);view.SetSystem(&sys);view.Open();view.Draw();
+        const auto timeRange=view.GetGraphState().X();
+        view.Open(true);Press(view,1);Press(view,13);
+        assert(sys.GetGraphSettings().ivStyle==GraphStyle::Points && sys.GetGraphSettings().style==GraphStyle::Lines);
+        Press(view,2);Press(view,15);Press(view,0);
+        Near(lastPoints[1].x,-2);Near(lastPoints[1].y,1e-6);
+        assert(lastPoints[2].valid); // Linear Y still admits negative current.
+        Press(view,2);Press(view,16);Press(view,0);
+        assert(lastTraceColor==Theme::MeasurementCurrent && lastPoints.size()==4);
+        assert(!lastPoints[0].valid && lastPoints[1].valid && !lastPoints[2].valid && lastPoints[3].valid);
+        Near(lastPoints[1].x,-2);Near(lastPoints[1].y,-6);
+        Near(lastPoints[3].x,0);Near(lastPoints[3].y,-3);
+        assert(std::find(texts.begin(),texts.end(),"Active Buffer: 4 | Omitted (invalid / log <= 0): 2")!=texts.end());
+        Press(view,26);texts.clear();Press(view,11);
+        assert(std::find(texts.begin(),texts.end(),"X A: 10 mV | X B: 1 V | dX: 990 mV")!=texts.end());
+        Press(view,24);
+        Press(view,4);assert(!view.GetGraphState().X().automatic && !view.GetGraphState().y[1].automatic);
+        const auto ivRange=view.GetGraphState().X();
+        view.Open();view.Draw();Near(view.GetGraphState().X().division,timeRange.division);
+        assert(!view.GetGraphState().X().logarithmic && !view.GetGraphState().y[1].logarithmic);
+        view.Open(true);view.Draw();Near(view.GetGraphState().X().division,ivRange.division);
+        Press(view,2);Press(view,18);assert(view.GetGraphState().X().automatic);
+        GraphState state;state.SetIV(true);state.SetLogarithmic(true,true);state.SetLogarithmic(false,true);
+        state.Resolve(sys.Buffer.View());
+        assert(!state.SetBounds(true,false,0));assert(!state.SetBounds(false,true,-1));
+        assert(state.SetBounds(true,false,1e-4));assert(state.SetBounds(true,true,10));
+        Near(state.X().start,-4);Near(state.X().division,.5);
+        assert(!state.SetBounds(true,true,1e-5));
+        const auto old=state.X();assert(!state.Pan(100,0));Near(state.X().start,old.start);
+        assert(state.Zoom(.5,.5,.5));assert(isfinite(state.X().ToValue(state.X().start)));
+        BufferSample constant[1];constant[0].Voltage=1;constant[0].Current=1;
+        GraphState single;single.SetIV(true);single.SetLogarithmic(true,true);single.SetLogarithmic(false,true);single.Resolve(constant,1);
+        assert(single.X().division>=.1 && single.y[1].division>=.1);
+        char label[40];GraphState::FormatAxis(state.X(),10,0,"V",label,sizeof(label));assert(strstr(label,"V"));
+        const GraphState::Trace trace{&state,sys.Buffer.View(),GraphState::Current};
+        const PlotEverySecondSource reduced{trace.Source(4),1};
+        assert(!reduced.Source().read(reduced.Source().context,1).valid);
+        MenuPage menu(0,0,800,480);menu.SetOnIVGraph(Graph);menu.Open();
+        const unsigned before=graphCalls;Tap(menu,menu.GetChild(15));assert(graphCalls==before+1);
     }
     puts("PASS: zero-copy ring views, 50-sample page cache/expiry, timestamp axes, autoscale, manual values, pinch zoom/release/cancellation, zoom/pan, I-V, envelope/gaps, clipping, cursor, tabs, clear/remove, graph route, histogram bins/scaling/modals/routes, reading table hold/index/preview/routes, BACK/HOME, output preserved");
 }

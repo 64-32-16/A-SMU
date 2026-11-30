@@ -127,6 +127,42 @@ int main() {
     timed.ExecuteAtTime(3000,0x8fu);assert(timed.Buffer.GetTotalSamples()==beforeWrap);
     timed.ExecuteAtTime(3000,0x90u);assert(timed.Buffer.GetTotalSamples()==beforeWrap+1);
     timed.Reset();assert(timed.GetNplcProfile()==MeasurementTiming::Default);
+    // Mode changes transfer active polarity and preserve the physical DAC pair.
+    const LoadType loads[]={LoadType::Resistor,LoadType::Open,LoadType::Short,LoadType::Diode};
+    const float voltages[]={-5,0,5},currents[]={-.01f,0,.01f};
+    for(auto load : loads) for(float voltage : voltages) for(float current : currents) {
+        SystemClass device;device.SetSimulationEnabled(true);device.SetSimulationLoad(load);
+        device.SetSimulationResistance(100);device.SetVoltageSourceValue(voltage);
+        device.SetCurrentSourceValue(current);device.ExecuteAt(100);
+        const auto before=device.GetMeasurement();
+        const auto count=device.Buffer.GetTotalSamples();
+        device.SetSourceMode(SourceMode::Current);device.ExecuteAt(100);
+        assert(device.Buffer.GetTotalSamples()==count); // no configuration/timing restart
+        device.ExecuteAt(200);
+        const auto after=device.GetMeasurement();
+        assert(before.Fault==Error::None && after.Fault==Error::None);
+        assert(before.Mode==after.Mode);
+        NoisyNear(after.Voltage,before.Voltage);NoisyNear(after.Current,before.Current);
+        Near(device.GetVoltageSetpoint(),voltage);Near(device.GetCurrentSetpoint(),copysignf(fabsf(current),voltage));
+        Near(device.GetCurrentLimitValue(),fabsf(current));
+        if(load==LoadType::Resistor) {
+            const float expected=voltage==0?0:copysignf(fminf(fabsf(voltage)/100,fabsf(current)),voltage);
+            NoisyNear(after.Current,expected);NoisyNear(after.Voltage,expected*100);
+        }
+        device.SetSourceMode(SourceMode::Voltage);device.ExecuteAt(300);
+        NoisyNear(device.GetVoltage(),before.Voltage);NoisyNear(device.GetCurrent(),before.Current);
+    }
+    // Explicitly changing the current source sign must reverse output polarity.
+    SystemClass polarity;polarity.SetSimulationEnabled(true);polarity.SetSimulationResistance(100);
+    polarity.SetVoltageSourceValue(5);polarity.SetCurrentLimitValue(.01f);
+    polarity.SetSourceMode(SourceMode::Current);polarity.SetCurrentSourceValue(-.01f);
+    polarity.ExecuteAt(100);NoisyNear(polarity.GetCurrent(),-.01);NoisyNear(polarity.GetVoltage(),-1);
+    Near(polarity.GetVoltageLimitValue(),5);Near(polarity.GetCurrentSetpoint(),-.01f);
+    polarity.SetSourceMode(SourceMode::Voltage);polarity.ExecuteAt(200);
+    Near(polarity.GetVoltageSourceValue(),-5);Near(polarity.GetCurrentLimitValue(),.01f);
+    NoisyNear(polarity.GetCurrent(),-.01);NoisyNear(polarity.GetVoltage(),-1);
+    polarity.SetSourceMode(SourceMode::Current);polarity.SetCurrentSourceValue(.01f);
+    polarity.ExecuteAt(300);NoisyNear(polarity.GetCurrent(),.01);NoisyNear(polarity.GetVoltage(),1);
     SystemClass preferences;
     assert(preferences.GetUserInterfaceSettings().keyClick && preferences.GetUserInterfaceSettings().dimmerMinutes==30);
     assert(!preferences.SetBacklightPercent(UserInterfaceSettings::MinBacklight-1));

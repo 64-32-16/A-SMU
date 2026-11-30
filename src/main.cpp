@@ -1,8 +1,13 @@
 #include <Arduino.h>
+#include <W5500lwIP.h>
+#include <hardware/watchdog.h>
 
 #include "Core/Beeper.h"
 #include "Core/Hardware/EepromSettingsStorage.h"
+#include "Core/Hardware/SharedSpiW5500.h"
 #include "Core/System.h"
+#include "Core/Scpi.h"
+#include "Core/ScpiLine.h"
 #include "Core/Hardware/SimulationAcquisition.h"
 #include "UI/Core/Container.h"
 #include "UI/Core/GDClass.h"
@@ -34,6 +39,108 @@ constexpr uint32_t FRAME_TIME_MS = 33;
 constexpr uint32_t TOUCH_TIME_MS = 10;
 Hardware::SimulationAcquisition acquisition;
 EepromSettingsStorage settingsStorage;
+// Mainboard rev. 2026-11-30: W5500 CS GP22, shared SPI1.
+// Use the core's packet polling until ETH_INT_N/GP8 is verified on this board.
+LwipIntfDev<Hardware::SharedSpiW5500> ethernet(22, SPI1, -1);
+// Set true only for the bounded register diagnostic without network startup.
+constexpr bool W5500_DIAGNOSTIC_ONLY=false;
+constexpr bool W5500_STATIC_START_TEST=false;
+constexpr bool W5500_NETWORK_DIAGNOSTIC=true;
+constexpr uint32_t W5500_BEGIN_WATCHDOG_MARKER=0x41534D55;
+constexpr uint32_t W5500_RUNTIME_WATCHDOG_MARKER=0x41534D56;
+constexpr uint8_t W5500_MAC_ADDRESS[6]={0x66,0x07,0xE3,0x4F,0x69,0x22};
+bool ethernetDetected=false;
+bool ethernetBeginTimedOut=false;
+bool ethernetRuntimeTimedOut=false;
+bool ethernetStaticConfigFailed=false;
+bool ethernetAddressReported=false;
+uint8_t ethernetVersion=0;
+uint8_t ethernetSocketStatusBeforeReset=0;
+uint8_t ethernetSocketStatusAfterReset=0;
+uint8_t ethernetModeRegisterAfterReset=0;
+uint8_t ethernetSocketMode=0;
+uint8_t ethernetSocketStatus=0;
+uint8_t ethernetSocketCommand=0xff;
+bool ethernetSocketCommandComplete=false;
+uint8_t ethernetHardwareMac[6]={};
+uint8_t ethernetPhyStatus=0;
+uint8_t ReadW5500CommonRegister(uint16_t address) {
+    SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(22, LOW);
+    SPI1.transfer(address>>8);
+    SPI1.transfer(address&0xff);
+    SPI1.transfer(0x00); // Common register block, read, variable length
+    const uint8_t value=SPI1.transfer(0);
+    digitalWrite(22, HIGH);
+    SPI1.endTransaction();
+    return value;
+}
+void WriteW5500CommonRegister(uint16_t address, uint8_t value) {
+    SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(22, LOW);
+    SPI1.transfer(address>>8);
+    SPI1.transfer(address&0xff);
+    SPI1.transfer(0x04); // Common register block, write, variable length
+    SPI1.transfer(value);
+    digitalWrite(22, HIGH);
+    SPI1.endTransaction();
+}
+uint8_t ReadW5500SocketRegister(uint16_t address) {
+    SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(22, LOW);
+    SPI1.transfer(address>>8);
+    SPI1.transfer(address&0xff);
+    SPI1.transfer(0x08); // Socket 0 register block, read, variable length
+    const uint8_t value=SPI1.transfer(0);
+    digitalWrite(22, HIGH);
+    SPI1.endTransaction();
+    return value;
+}
+void WriteW5500SocketRegister(uint16_t address, uint8_t value) {
+    SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(22, LOW);
+    SPI1.transfer(address>>8);
+    SPI1.transfer(address&0xff);
+    SPI1.transfer(0x0c); // Socket 0 register block, write, variable length
+    SPI1.transfer(value);
+    digitalWrite(22, HIGH);
+    SPI1.endTransaction();
+}
+WiFiServer scpiServer(5025);
+WiFiClient scpiClient;
+Scpi scpi(System);
+ScpiLine scpiLine(scpi);
+char scpiReply[Scpi::ReplyCapacity]={};
+size_t scpiReplyLength=0;
+
+void ServiceScpiTcp() {
+    if(!ethernetDetected || W5500_NETWORK_DIAGNOSTIC) return;
+    if(!scpiClient || (!scpiClient.connected() && !scpiClient.available())) {
+        if(scpiClient) scpiClient.stop(0);
+        scpiClient=WiFiClient();scpiLine.Reset();scpiReplyLength=0;
+        if(scpiServer.hasClient()) scpiClient=scpiServer.accept();
+    } else if(scpiServer.hasClient()) {
+        auto extra=scpiServer.accept();
+        extra.stop(0); // one controller at a time
+    }
+    if(!scpiClient) return;
+    // Do not read ahead while a query response awaits socket buffer space.
+    if(scpiReplyLength) {
+        if(scpiClient.availableForWrite()>=static_cast<int>(scpiReplyLength)) {
+            scpiClient.write(reinterpret_cast<const uint8_t*>(scpiReply),scpiReplyLength);
+            scpiReplyLength=0;
+        }
+        return;
+    }
+    for(unsigned n=0;n<64 && scpiClient.available();++n) {
+        const int byte=scpiClient.read();
+        if(byte<0) break;
+        if(scpiLine.Feed(static_cast<char>(byte),scpiReply,sizeof(scpiReply))) {
+            scpiReplyLength=strlen(scpiReply);
+            break;
+        }
+    }
+}
 // Preserve Core 0's 8 KiB stack; Arduino-Pico allocates another 8 KiB for Core 1.
 bool core1_separate_stack = true;
 
@@ -127,6 +234,11 @@ void OpenGraphPage(Button* sender)
     readingTablePage.SetVisible(false);
     (void)sender;
     histogramPage.SetVisible(false);mainPage.SetVisible(false);menuPage.SetVisible(false);graphPage.Open();
+}
+
+void OpenIVGraphPage(Button* sender)
+{
+    OpenGraphPage(sender);graphPage.Open(true);
 }
 
 void BackFromGraph(Button* sender)
@@ -332,6 +444,18 @@ void OpenXYGraphPopup(Button* sender)
 
 void setup()
 {
+    ethernetBeginTimedOut=watchdog_caused_reboot() &&
+        watchdog_hw->scratch[0]==W5500_BEGIN_WATCHDOG_MARKER;
+    ethernetRuntimeTimedOut=watchdog_caused_reboot() &&
+        watchdog_hw->scratch[0]==W5500_RUNTIME_WATCHDOG_MARKER;
+    watchdog_disable();
+    watchdog_hw->scratch[0]=0;
+    // Both SPI1 targets must be deselected before either peripheral initializes.
+    // Set the output latch before changing direction to avoid an active-low pulse.
+    digitalWrite(17, HIGH);
+    pinMode(17, OUTPUT);
+    digitalWrite(22, HIGH);
+    pinMode(22, OUTPUT);
     Serial.begin(115200);
     const uint32_t serialWaitStartMs = millis();
     while (!Serial && (millis() - serialWaitStartMs) < SERIAL_WAIT_TIMEOUT_MS) {}
@@ -393,6 +517,7 @@ void setup()
     simulationPage.SetOnBack(BackFromSimulation);
     simulationPage.SetOnHome(OpenMainPage);
     menuPage.SetOnGraph(OpenGraphPage);
+    menuPage.SetOnIVGraph(OpenIVGraphPage);
     menuPage.SetOnHistogram(OpenHistogramPage);
     menuPage.SetOnReadingTable(OpenReadingTablePage);
     readingTablePage.SetSystem(&System);
@@ -452,11 +577,157 @@ void setup()
         System.SetAcquisition(&acquisition);
         Serial.println("Core 1 acquisition ready");
     } else Serial.println("ERROR: Core 1 not ready; synchronous simulation fallback");
+    // The display and W5500 have separate CS lines; both run on Core 0.
+    ethernetVersion=ReadW5500CommonRegister(0x0039);
+    Serial.print("W5500 VERSIONR: 0x");
+    Serial.println(ethernetVersion, HEX); // expected 0x04
+    if(W5500_DIAGNOSTIC_ONLY) {
+        // Mirror the driver's reset and socket OPEN sequence with a time limit.
+        if(ethernetVersion==0x04) {
+            ethernetSocketStatusBeforeReset=ReadW5500SocketRegister(3);
+            WriteW5500CommonRegister(0,0x80); // MR_RST
+            delay(2);
+            ethernetModeRegisterAfterReset=ReadW5500CommonRegister(0);
+            ethernetSocketStatusAfterReset=ReadW5500SocketRegister(3);
+            WriteW5500SocketRegister(0,0x04); // Sn_MR_MACRAW
+            WriteW5500SocketRegister(1,0x01); // Sn_CR_OPEN
+            const uint32_t commandStart=millis();
+            do {
+                ethernetSocketCommand=ReadW5500SocketRegister(1);
+                if(ethernetSocketCommand==0) {
+                    ethernetSocketCommandComplete=true;
+                    break;
+                }
+                delay(1);
+            } while(millis()-commandStart<20);
+            ethernetSocketMode=ReadW5500SocketRegister(0);
+            ethernetSocketStatus=ReadW5500SocketRegister(3);
+        }
+        Serial.println("W5500 diagnostic only: lwIP init skipped; MAC/IP not assigned");
+    } else {
+        ethernet.setHostname("A-SMU");
+        if(ethernetBeginTimedOut || ethernetRuntimeTimedOut) {
+            Serial.println(ethernetBeginTimedOut?
+                "W5500 lwIP begin timed out on previous boot; network skipped":
+                "W5500 runtime timed out on previous boot; network skipped");
+        } else {
+            if(W5500_STATIC_START_TEST) {
+                ethernetStaticConfigFailed=!ethernet.config(
+                    IPAddress(192,168,178,24),IPAddress(192,168,178,1),
+                    IPAddress(255,255,255,0),IPAddress(192,168,178,1),IPAddress(0,0,0,0));
+            }
+            if(ethernetStaticConfigFailed) {
+                Serial.println("W5500 static IP configuration failed; network skipped");
+            } else {
+                Serial.println("W5500 lwIP begin");
+                Serial.flush();
+                watchdog_hw->scratch[0]=W5500_BEGIN_WATCHDOG_MARKER;
+                watchdog_enable(2500,true);
+                ethernetDetected=ethernet.begin(W5500_MAC_ADDRESS);
+                watchdog_disable();
+                watchdog_hw->scratch[0]=0;
+                Serial.println(ethernetDetected?"W5500 lwIP initialized":"W5500 lwIP initialization failed");
+                if(ethernetDetected && W5500_NETWORK_DIAGNOSTIC) {
+                    watchdog_hw->scratch[0]=W5500_RUNTIME_WATCHDOG_MARKER;
+                    watchdog_enable(2500,true);
+                }
+            }
+        }
+        Hardware::EthernetBackgroundGuard networkGuard(ethernetDetected);
+        if(ethernetVersion==0x04) {
+            for(unsigned i=0;i<sizeof(ethernetHardwareMac);++i)
+                ethernetHardwareMac[i]=ReadW5500CommonRegister(0x0009+i); // SHAR
+            ethernetPhyStatus=ReadW5500CommonRegister(0x002e); // PHYCFGR
+        }
+        if(!ethernetDetected) {
+            ethernetSocketMode=ReadW5500SocketRegister(0);
+            ethernetSocketStatus=ReadW5500SocketRegister(3);
+            Serial.print("W5500 Sn_MR: 0x");Serial.println(ethernetSocketMode,HEX);
+            Serial.print("W5500 Sn_SR: 0x");Serial.println(ethernetSocketStatus,HEX);
+        }
+        if(ethernetDetected) {
+            if(!W5500_NETWORK_DIAGNOSTIC) {
+                ethernet.setDefault();
+                scpiServer.begin();
+                Serial.println("SCPI TCP listening on port 5025");
+            }
+        }
+    }
     Serial.println("Setup done");
 }
 
 void loop()
 {
+    if(ethernetDetected && W5500_NETWORK_DIAGNOSTIC) watchdog_update();
+    Hardware::EthernetBackgroundGuard networkGuard(ethernetDetected);
+    // Frequent async-context releases can postpone the core's timed poll.
+    // Explicitly drain RX on Core 0; handlePackets limits each call to 9 frames.
+    static uint32_t lastEthernetPoll=0;
+    if(ethernetDetected && millis()-lastEthernetPoll>=20) {
+        lastEthernetPoll=millis();
+        ethernet.handlePackets();
+    }
+    ServiceScpiTcp();
+    static uint32_t lastEthernetReport=0;
+    if(millis()-lastEthernetReport>=5000) {
+        lastEthernetReport=millis();
+        Serial.print("W5500 status: ");
+        Serial.print(W5500_DIAGNOSTIC_ONLY?"DIAG":ethernetBeginTimedOut?"INIT TIMEOUT":ethernetRuntimeTimedOut?"RUNTIME TIMEOUT":ethernetStaticConfigFailed?"CONFIG FAIL":ethernetDetected?"INIT OK":"INIT FAIL");
+        Serial.print(", VERSIONR 0x");
+        Serial.print(ethernetVersion, HEX);
+        Serial.print(", IP ");
+        Serial.print(ethernetDetected?ethernet.localIP():IPAddress(0,0,0,0));
+        if(!ethernetDetected) {
+            if(W5500_DIAGNOSTIC_ONLY) {
+                Serial.print(", pre-reset SR 0x");
+                Serial.print(ethernetSocketStatusBeforeReset,HEX);
+                Serial.print(", post-reset MR 0x");
+                Serial.print(ethernetModeRegisterAfterReset,HEX);
+                Serial.print(", post-reset SR 0x");
+                Serial.print(ethernetSocketStatusAfterReset,HEX);
+                Serial.print(", Sn_CR 0x");
+                Serial.print(ethernetSocketCommand,HEX);
+            }
+            Serial.print(", Sn_MR 0x");
+            Serial.print(ethernetSocketMode,HEX);
+            Serial.print(", Sn_SR 0x");
+            Serial.print(ethernetSocketStatus,HEX);
+            if(W5500_DIAGNOSTIC_ONLY) {
+                Serial.print(", OPEN ");
+                Serial.print(ethernetSocketCommandComplete && ethernetSocketMode==0x04 && ethernetSocketStatus==0x42?"OK":"FAIL");
+                Serial.print(", MAC/IP unassigned");
+            }
+        }
+        if(ethernetDetected) {
+            char address[18];
+            snprintf(address,sizeof(address),"%02X:%02X:%02X:%02X:%02X:%02X",
+                ethernetHardwareMac[0],ethernetHardwareMac[1],ethernetHardwareMac[2],
+                ethernetHardwareMac[3],ethernetHardwareMac[4],ethernetHardwareMac[5]);
+            Serial.print(", chip MAC ");Serial.print(address);
+            Serial.print(", link ");
+            Serial.print(ethernet.linkStatus()==LinkON?"ON":"OFF");
+            Serial.print(", polls ");Serial.print(ethernet.receivePolls);
+            Serial.print(", RX ");Serial.print(ethernet.packetsReceived());
+            Serial.print(", TX ");Serial.print(ethernet.packetsSent());
+            const uint8_t rxHigh=ReadW5500SocketRegister(0x26);
+            const uint8_t rxLow=ReadW5500SocketRegister(0x27);
+            Serial.print(", queued RX bytes ");Serial.print((uint16_t(rxHigh)<<8)|rxLow);
+            Serial.print(", Sn_IR 0x");Serial.print(ReadW5500SocketRegister(2),HEX);
+        } else if(!W5500_DIAGNOSTIC_ONLY) {
+            char address[18];
+            snprintf(address,sizeof(address),"%02X:%02X:%02X:%02X:%02X:%02X",
+                ethernetHardwareMac[0],ethernetHardwareMac[1],ethernetHardwareMac[2],
+                ethernetHardwareMac[3],ethernetHardwareMac[4],ethernetHardwareMac[5]);
+            Serial.print(", chip MAC ");Serial.print(address);
+            Serial.print(", PHYCFGR 0x");Serial.print(ethernetPhyStatus,HEX);
+        }
+        Serial.println();
+    }
+    if(ethernetDetected && !ethernetAddressReported && ethernet.connected()) {
+        Serial.print("W5500 IP: ");
+        Serial.println(ethernet.localIP());
+        ethernetAddressReported=true;
+    }
     UI_TIMING_REPORT();
     UI_TIMED(System, System.Execute());
     UpdateCaptionFromMode();

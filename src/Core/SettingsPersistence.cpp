@@ -4,7 +4,7 @@
 #include <math.h>
 namespace {
 constexpr uint32_t Magic=0x554D5341; // ASMU, little endian
-constexpr uint16_t Version=1;
+constexpr uint16_t Version=2;
 void Put16(uint8_t* p,uint16_t v) {p[0]=v;p[1]=v>>8;}
 void Put32(uint8_t* p,uint32_t v) {for(unsigned i=0;i<4;++i) p[i]=v>>(8*i);}
 uint16_t Get16(const uint8_t* p) {return uint16_t(p[0])|uint16_t(p[1])<<8;}
@@ -35,12 +35,11 @@ public:
         p[15]=static_cast<uint8_t>(s._outputOffState);p[16]=s._nplcProfile;
         p[17]=s._uiSettings.keyClick?1:0;p[18]=s._uiSettings.backlightPercent;
         Put16(p+20,s._uiSettings.dimmerMinutes);
-        PutFloat(p+24,s._voltageSourceValue);PutFloat(p+28,s._voltageLimitValue);
-        PutFloat(p+32,s._currentSourceValue);PutFloat(p+36,s._currentLimitValue);
+        PutFloat(p+24,s._voltageSetpoint);PutFloat(p+32,s._currentSetpoint);
         Put32(p+44,Crc(p,44));
     }
     static bool Decode(SystemClass& s,const uint8_t* p) {
-        if(Get32(p)!=Magic || Get16(p+4)!=Version || Get16(p+6)!=SettingsPersistence::RecordSize ||
+        if(Get32(p)!=Magic || (Get16(p+4)!=1 && Get16(p+4)!=Version) || Get16(p+6)!=SettingsPersistence::RecordSize ||
            Get32(p+44)!=Crc(p,44)) return false;
         if(p[8]>static_cast<uint8_t>(MeasureMode::Power) || p[9]>static_cast<uint8_t>(RangeMode::Manual) ||
            p[10]>=SystemClass::VoltageRangeCount || p[11]>static_cast<uint8_t>(RangeMode::Manual) ||
@@ -52,13 +51,14 @@ public:
         const float vs=GetFloat(p+24),vl=GetFloat(p+28),cs=GetFloat(p+32),cl=GetFloat(p+36);
         const auto vr=static_cast<VoltageRange>(p[10]);const auto ir=static_cast<CurrentRange>(p[12]);
         const auto vm=static_cast<RangeMode>(p[9]);const auto im=static_cast<RangeMode>(p[11]);
-        // Inactive source values may exceed the currently selected range (e.g.
-        // after choosing a resistance preset). Validate physical limits, not
-        // interactive range side effects, so an accepted configuration round-trips.
+        // I_SET may exceed the selected measurement range; V1 also contains
+        // inactive source values. Validate physical limits, not interactive
+        // range side effects, so accepted configurations round-trip.
         const float vmax=s.GetVoltageRangeMax(SystemClass::GetVoltageRangeAt(SystemClass::VoltageRangeCount-1));
         const float imax=s.GetCurrentRangeMax(SystemClass::GetCurrentRangeAt(SystemClass::CurrentRangeCount-1));
         if(!isfinite(vs) || !isfinite(vl) || !isfinite(cs) || !isfinite(cl) ||
-           fabsf(vs)>vmax || vl<0 || vl>vmax || fabsf(cs)>imax || cl<0 || cl>s.GetCurrentLimitMax()) return false;
+           fabsf(vs)>vmax || vl<0 || vl>vmax || fabsf(cs)>imax || cl<0 || cl>imax ||
+           (Get16(p+4)==Version && (Get32(p+28) || Get32(p+36)))) return false;
         // Validate everything before applying anything. Do not invoke preset/range
         // setters here: their interactive side effects would overwrite saved values.
         s._measureMode=static_cast<MeasureMode>(p[8]);s._voltageRangeMode=vm;s._voltageRange=vr;
@@ -66,7 +66,10 @@ public:
         s._sourceMode=static_cast<SourceMode>(p[14]);s._outputOffState=static_cast<OutputOffState>(p[15]);
         s._nplcProfile=p[16];s._uiSettings.keyClick=p[17]!=0;s._uiSettings.backlightPercent=p[18];
         s._uiSettings.dimmerMinutes=Get16(p+20);
-        s._voltageSourceValue=vs;s._voltageLimitValue=vl;s._currentSourceValue=cs;s._currentLimitValue=cl;
+        // V1: retain the pair that was active in the saved source mode.
+        const bool legacy=Get16(p+4)==1;
+        s._voltageSetpoint=legacy && s._sourceMode==SourceMode::Current?vl:vs;
+        s._currentSetpoint=legacy && s._sourceMode==SourceMode::Voltage?cl:cs;
         s.RecalculateAutoVoltageRange();s.RecalculateAutoCurrentRange();s._hardwareDirty=true;
         return true;
     }
@@ -78,6 +81,7 @@ bool SettingsPersistence::Begin(SystemClass& system,SettingsStorage& storage) {
     _hasSaved=SettingsCodec::Decode(system,_saved);
     _status=_hasSaved?Status::Loaded:Status::Defaults;
     SettingsCodec::Encode(system,_observed);
+    if(_hasSaved && memcmp(_saved,_observed,RecordSize)!=0) _pending=true; // migrate on next service
     if(!_hasSaved) memcpy(_saved,_observed,RecordSize); // defaults are the comparison baseline
     return _hasSaved;
 }

@@ -19,7 +19,7 @@ struct MenuGroup
 constexpr MenuGroup groups[] = {
     {"SOURCE", true, {"Settings", "Sweep", nullptr, nullptr, nullptr}},
     {"MEASURE", true, {"Settings", "Reading Buffers", "Trigger", nullptr, nullptr}},
-    {"VIEWS", true, {"Graph", "Histogram", "Reading Table", nullptr, nullptr}},
+    {"VIEWS", true, {"Graph", "Histogram", "Reading Table", "U/I-Graph", nullptr}},
     {"TRIGGER", false, {"Templates", "Configure", nullptr, nullptr, nullptr}},
     {"SCRIPTS", false, {"Run", "Manage", "Save Setup", "Record", "Apps"}},
     {"SYSTEM", true, {"Event Log", "Communication", "Settings", "Calibration", "Info"}}
@@ -122,6 +122,7 @@ void MenuPage::OpenFunction(uint8_t group, uint8_t item)
     if(group==1 && item==0 && _onMeasureSettings) {_onMeasureSettings(&_items[group][item]);return;}
     if(group==2 && item==2 && _onReadingTable) { _onReadingTable(&_items[group][item]); return; }
     if(group==2 && item==1 && _onHistogram) { _onHistogram(&_items[group][item]); return; }
+    if(group==2 && item==3 && _onIVGraph) {_onIVGraph(&_items[group][item]);return;}
     if(group==2 && item==0 && _onGraph) { _onGraph(&_items[group][item]); return; }
     snprintf(_title, sizeof(_title), "%s - %s", groups[group].title, groups[group].items[item]);
     _placeholder = true;

@@ -7,6 +7,12 @@ namespace
 {
 void Fit(PlotRange& range, double low, double high, unsigned divisions,bool nice=true)
 {
+    if(range.logarithmic) {
+        const double padding=fmax(high-low,1.0)*0.05;
+        range.start=fmax(-45.0,floor(low-padding));
+        range.division=(fmin(45.0,ceil(high+padding))-range.start)/divisions;
+        return;
+    }
     double span=high-low;
     if (span < 1e-12) span=fmax(fabs(low)*0.1, 1e-6);
     const double bottom=low-span*0.05,top=high+span*0.05;
@@ -42,6 +48,27 @@ void GraphState::SetIV(bool value)
     }
     iv=value;
     for(auto& fitted:_autoYFitted) fitted=false;
+}
+void GraphState::SetLogarithmic(bool xAxis,bool enabled) {
+    PlotRange& range=xAxis?X():y[selected];
+    if(range.logarithmic==enabled) return;
+    range=PlotRange();range.logarithmic=enabled;
+    if(enabled) {range.start=-6;range.division=1;}
+    for(auto& fitted:_autoYFitted) fitted=false;
+}
+bool GraphState::ValidAxis(const PlotRange& range,unsigned divisions) const {
+    return ValidRange(range.start,range.division,divisions) &&
+        (!range.logarithmic || (range.start>=-45 && range.start+range.division*divisions<=45));
+}
+bool GraphState::SetBounds(bool xAxis,bool upper,double value) {
+    PlotRange next=xAxis?X():y[selected];
+    const unsigned divisions=xAxis?XDivisions:YDivisions;
+    value=next.ToPlot(value);
+    const double low=upper?next.start:value;
+    const double high=upper?value:next.start+next.division*divisions;
+    next.start=low;next.division=(high-low)/divisions;next.automatic=false;
+    if(!ValidAxis(next,divisions)) return false;
+    (xAxis?X():y[selected])=next;return true;
 }
 void GraphState::AutoScale() {
     if(!iv) automaticWindow=true;
@@ -128,7 +155,8 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
         {
             bool found=false; double low=0,high=0,v,i;
             for(uint16_t n=0;n<count;++n)
-                if(Value(samples[n],Voltage,v) && Value(samples[n],Current,i))
+                if(Value(samples[n],Voltage,v) && Value(samples[n],Current,i) &&
+                   isfinite(v=X().ToPlot(v)) && isfinite(y[Current].ToPlot(i)))
                 { if(!found) low=high=v; else { low=fmin(low,v);high=fmax(high,v); } found=true; }
             if(found) Fit(X(),low,high,XDivisions);
         }
@@ -139,9 +167,9 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
         bool found=false;double low=0,high=0;
         for(uint16_t n=0;n<count;++n)
         {
-            double v, px=iv ? samples[n].Voltage : Time(samples[n],timeOrigin);
+            double v, px=X().ToPlot(iv ? samples[n].Voltage : Time(samples[n],timeOrigin));
             if(!isfinite(px) || px<X().start || px>X().start+X().division*XDivisions ||
-               !Value(samples[n],static_cast<Quantity>(q),v)) continue;
+               !Value(samples[n],static_cast<Quantity>(q),v) || !isfinite(v=y[q].ToPlot(v))) continue;
             if(!found) low=high=v; else { low=fmin(low,v); high=fmax(high,v); } found=true;
         }
         if(found) {
@@ -178,7 +206,8 @@ bool GraphState::SetManual(bool xAxis, bool division, double value)
 {
     PlotRange& range=xAxis?X():y[selected];
     const double a=division?range.start:value, b=division?value:range.division;
-    if(!ValidRange(a,b,xAxis?XDivisions:YDivisions)) return false;
+    PlotRange next=range;next.start=a;next.division=b;
+    if(!ValidAxis(next,xAxis?XDivisions:YDivisions)) return false;
     range.start=a; range.division=b; range.automatic=false; return true;
 }
 bool GraphState::Zoom(double factor, double anchorX, double anchorY, ZoomAxis axis)
@@ -187,11 +216,11 @@ bool GraphState::Zoom(double factor, double anchorX, double anchorY, ZoomAxis ax
        anchorX<0 || anchorX>1 || anchorY<0 || anchorY>1 || axis>ZoomY) return false;
     PlotRange nextX=X(), nextY[4];
     if(axis!=ZoomY) {nextX.start+=nextX.division*XDivisions*(1-factor)*anchorX;nextX.division*=factor;}
-    if(!ValidRange(nextX.start,nextX.division,XDivisions)) return false;
+    if(!ValidAxis(nextX,XDivisions)) return false;
     for(unsigned q=0;q<4;++q) {
         nextY[q]=y[q];
         if(axis!=ZoomX) {nextY[q].start+=y[q].division*YDivisions*(1-factor)*anchorY;nextY[q].division*=factor;}
-        if(!ValidRange(nextY[q].start,nextY[q].division,YDivisions)) return false;
+        if(!ValidAxis(nextY[q],YDivisions)) return false;
     }
     X()=nextX; X().automatic=false;
     for(unsigned q=0;q<4;++q) { y[q]=nextY[q];y[q].automatic=false; }
@@ -201,7 +230,8 @@ bool GraphState::Pan(double dx, double dy)
 {
     if(!isfinite(dx) || !isfinite(dy)) return false;
     const double startX=X().start-dx*X().division*XDivisions;
-    if(!ValidRange(startX,X().division,XDivisions)) return false;
+    PlotRange nextX=X();nextX.start=startX;
+    if(!ValidAxis(nextX,XDivisions)) return false;
     double starts[4];
     for(unsigned q=0;q<4;++q)
     {
@@ -211,7 +241,8 @@ bool GraphState::Pan(double dx, double dy)
         if(IsCurveVisible(q) || q==selected)
         {
             starts[q]+=dy*y[q].division*YDivisions;
-            if(!ValidRange(starts[q],y[q].division,YDivisions)) return false;
+            PlotRange nextY=y[q];nextY.start=starts[q];
+            if(!ValidAxis(nextY,YDivisions)) return false;
         }
     }
     // Commit together only after every affected range has passed validation.
@@ -239,8 +270,8 @@ uint16_t GraphState::MakePoints(BufferView samples, Quantity q, PlotPoint* out,u
     auto emitBucket=[&](uint16_t begin,uint16_t end) {
         int minIndex=-1,maxIndex=-1;double low=0,high=0;bool gap=false;
         for(uint16_t n=begin;n<end;++n) {
-            double v,px=iv?samples[n].Voltage:Time(samples[n],timeOrigin);
-            if(!Value(samples[n],q,v) || !isfinite(px)) {gap=true;continue;}
+            double v,px=X().ToPlot(iv?samples[n].Voltage:Time(samples[n],timeOrigin));
+            if(!Value(samples[n],q,v) || !isfinite(px) || !isfinite(v=y[q].ToPlot(v))) {gap=true;continue;}
             if(minIndex<0) {minIndex=maxIndex=n;low=high=v;}
             if(v<low) {low=v;minIndex=n;} if(v>high) {high=v;maxIndex=n;}
         }
@@ -250,7 +281,7 @@ uint16_t GraphState::MakePoints(BufferView samples, Quantity q, PlotPoint* out,u
         const int first=minIndex<maxIndex?minIndex:maxIndex,last=minIndex<maxIndex?maxIndex:minIndex;
         for(int pass=0;pass<(first==last?1:2);++pass) {
             const auto& sample=samples[pass==0?first:last];double v;Value(sample,q,v);
-            out[used++]={iv?sample.Voltage:Time(sample,timeOrigin),v,true};
+            out[used++]={X().ToPlot(iv?sample.Voltage:Time(sample,timeOrigin)),y[q].ToPlot(v),true};
         }
     };
     if(!iv) {
@@ -325,6 +356,7 @@ void GraphState::FormatTime(double seconds,double tickSpacing,char* text,size_t 
 }
 void GraphState::FormatAxis(const PlotRange& range,unsigned divisions,unsigned tick,const char* unit,char* text,size_t size)
 {
+    if(range.logarithmic) {FormatValue(range.ToValue(range.start+range.division*tick),unit,text,size);return;}
     const double magnitude=fmax(fabs(range.start),fabs(range.start+range.division*divisions));
     double scale=1;const char* prefix="";
     if(magnitude>0 && magnitude<1e-6) {scale=1e9;prefix="n";}

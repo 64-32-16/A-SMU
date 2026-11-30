@@ -33,6 +33,9 @@ public:
     const PlotRange& X() const { return x[iv ? 1 : 0]; }
     void SetIV(bool value);
     void AutoScale();
+    void SetLogarithmic(bool xAxis,bool enabled);
+    bool SetBounds(bool xAxis,bool upper,double value);
+    bool ValidAxis(const PlotRange& range,unsigned divisions) const;
     // Compact single-quantity views can skip unused Y-axis scans.
     void Resolve(BufferView samples, bool selectedOnly=false);
     void Resolve(const BufferSample* samples, uint16_t count) {Resolve(BufferView(samples,count));}
@@ -60,8 +63,9 @@ public:
             const auto& trace=*static_cast<const Trace*>(context);
             const auto& sample=trace.samples[index];double value=0;
             const bool valid=Value(sample,trace.quantity,value);
-            const double x=trace.state->iv?sample.Voltage:Time(sample,trace.state->timeOrigin);
-            return {x,value,valid && isfinite(x)};
+            const double x=trace.state->X().ToPlot(trace.state->iv?sample.Voltage:Time(sample,trace.state->timeOrigin));
+            value=trace.state->y[trace.quantity].ToPlot(value);
+            return {x,value,valid && isfinite(x) && isfinite(value)};
         }
         PlotPointSource Source(uint16_t count) const {return {this,Read,count<samples.Count()?count:samples.Count()};}
     };

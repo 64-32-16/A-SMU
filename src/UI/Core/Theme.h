@@ -6,6 +6,8 @@
 class Theme
 {
 public:
+    static constexpr uint32_t MeasurementVoltage=0x40FF60, MeasurementCurrent=0x40D8FF,
+        MeasurementPower=0xFFE050, MeasurementResistance=0xFF80DC;
     static constexpr uint32_t MainScreenBackground = 0x000000;
     static constexpr uint32_t PanelBackground = 0x101820;
     static constexpr uint32_t PanelBorder = 0x2F4354;

@@ -654,3 +654,16 @@ Auf Graph/Scale schaltet die Mengenauswahl bei null oder einer sichtbaren Kurve 
 
 ### Feste Graph-Farben - 25.11.2026
 Zeitkurven haben eine feste Zuordnung unabhaengig von der beim ersten Oeffnen gewaehlten Messgroesse: Voltage gruen, Current cyan, Power gelb, Resistance rosa/lila. Legende, Y-Achse und Auswahlbutton verwenden dieselbe Zuordnung wie die Kurve. Die vorherige Rotation anhand der ersten Kurve entfaellt. I(V) behaelt seine bisherige gruene Kennlinie.
+
+
+## Separate U/I-Graph view - 2026-11-30
+
+- MENU > VIEWS > U/I-Graph opens measured current versus measured voltage. Graph remains the time-series view; Data no longer switches between time and I/V.
+- Both destinations reuse GraphPage controls and the common renderer. Separate GraphState viewports retain manual zoom/pan and cursor positions across navigation. Both read the single SystemClass buffer synchronously via BufferView, without copying history.
+- Graph and U/I-Graph keep the existing graph/histogram layout: top tabs, MENU/HOME below, AUTO SCALE at upper right and the same plot area. Tabs: Graph, Data, Scale.
+- Data identifies Active Buffer, measured Voltage [V] on X, measured Current [A] on Y, and Line / Points / Both. Current trace and Y labels are cyan; voltage X labels are green. U/I style and per-axis log preferences belong to SystemClass GraphSettings, independently of time-graph style. Like the existing graph preferences, these are session settings, not flash-persisted settings.
+- Scale offers Linear / Logarithmic and Auto / Manual independently per axis, plus physical-unit Min / Max editors. Log bounds must be positive, and Min must be below Max. Log math is confined to plot coordinates; labels and cursor differences use physical units.
+- AUTO SCALE fits both U/I axes once, then holds them in Manual. Range Auto follows incoming data. Pan/pinch selects Manual. The existing time-graph autoscale/step-scrolling behavior is unchanged.
+- Nonpositive values on a log axis and invalid readings are omitted with a count in Graph > SCALE. Invalid positions break lines, including invalid samples skipped by display decimation; acquisition order is retained.
+- Source setpoint history and multiple comparison buffers are outside this first version. Statistics describe the retained measured current, including readings omitted only by logarithmic display.
+- Validation: graph host tests cover independent navigation/style/viewports, per-axis log conversion, invalid-point gaps, positive ordered bounds, one-shot/continuous autoscale, constant data, zoom limits, and the U/I menu route. The physical display still requires a visual/touch check.

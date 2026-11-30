@@ -506,3 +506,73 @@ Der synchrone AUTO-Fallback plant wieder relativ zur letzten tatsächlichen Mess
 ## Linearer Sweep – 28.11.2026
 
 Core 1 führt nun auch das Sweep-Timing aus. Einstellungen, Befehle, Status und Grenzen sind in [Sweep.md](Sweep.md) beschrieben. Home zeigt CONT, WAIT, RUN oder IDLE aus dem zentralen Systemzustand.
+
+
+## Verbindliche Hardware-Fehlergleichungen – 29.11.2026
+
+Vom Nutzer bestätigte Grundlage des analogen Regelpfads:
+
+- `F_V = V_MON − V_SET`
+- `F_I_HI = I_MON − I_SET`
+- `F_I_LO = I_MON + I_SET`
+
+Hier bezeichnen V_SET, I_SET, V_MON und I_MON die analogen, passend skalierten Signale des Schaltplans, nicht ungeprüft die in Volt/Ampere gespeicherten Benutzerwerte. Die Umsetzung von Benutzer-Sollwert und Limit auf diese Hardwarevorgaben folgt der unten beschriebenen Source-Bedienung. Am analogen I_SET wird der nichtnegative Stromgrenzbetrag vorgegeben; U149.1 erzeugt daraus `I_SET_N = −I_SET`. Der Inverter ist keine Absolutwertbildung für einen beliebig vorzeichenbehafteten DAC-Eingang.
+
+Der MIN/MAX-Pfad verknüpft die Fehler gemäß Blatt 3 als `max(min(F_V, F_I_LO), F_I_HI)` und führt den ausgewählten Fehler über den Buffer und den Z-HIGH-Schalter dem PI-Regler zu. Die Analogschaltung besitzt keinen Source-Modusschalter; die Fehlerauswahl bestimmt den wirksamen CV-/CC-Regelpfad. Diese Gleichungen sind bei Simulation und späterer Hardwareansteuerung als gemeinsame Grundlage zu beachten.
+
+Referenzen: [Blatt 2 – Error](<doc/hardware/Main_Board/SCH_MAIN_BOARD 2.0_2-Error_2026-11-10.svg>) und [Blatt 3 – Min_Max](<doc/hardware/Main_Board/SCH_MAIN_BOARD 2.0_3-Min_Max_2026-11-10.svg>).
+
+## Gemeinsame Stellwerte und Source-Bedienung – 29.11.2026
+
+SystemClass besitzt nur zwei zentrale Benutzerstellwerte V_SET und I_SET. Der Source-Modus bestimmt den vorzeichenbehafteten Sollwert und das als Betrag angezeigte Limit:
+
+| Source-Modus | Sollwert | Limit | Analoge Spannungsvorgabe | Analoge Stromgrenze |
+| --- | --- | --- | --- | --- |
+| Voltage | V_SET | abs(I_SET) | V_SET | ±abs(I_SET) |
+| Current | I_SET | abs(V_SET) | abs(V_SET) mit Vorzeichen von I_SET | ±abs(I_SET) |
+
+Die Analogschaltung benötigt keinen Modusschalter. SystemClass übersetzt die Benutzerwerte in die physischen Vorgaben; diese sind nicht mit den unverarbeiteten gespeicherten Werten gleichzusetzen. Der gewöhnliche Backend-Request verwendet dafür die Spannungsvorgabe und eine positive Stromgrenze (voltageMode=true). CV/CC bleibt der tatsächliche Regelzustand, getrennt vom gewählten Source-Modus.
+
+Beim Wechsel bleiben beide Beträge erhalten. Der neu aktive Sollwert übernimmt das Vorzeichen des vorherigen aktiven Sollwerts. Beispiel: Voltage −5 V / Limit 10 mA wird Current −10 mA / Limit 5 V und zurück. Ein vorhandenes gegensätzliches Vorzeichen des bisher inaktiven Werts wird dabei ersetzt. Die resultierenden Hardwarevorgaben bleiben gleich; der Moduswechsel startet die Erfassung nicht neu. Die explizite Änderung des aktiven Sollwertvorzeichens ändert dagegen die Ausgangsrichtung. Bei Null übernimmt copysign das Vorzeichen einschließlich negativer Null; es wird kein dritter Polaritätszustand gespeichert. Die erneute Auswahl desselben Modus verändert nichts. Während eines Sweeps bleibt der Moduswechsel gesperrt.
+
+GetVoltageSetpoint/GetCurrentSetpoint liefern die zentralen Benutzerwerte. Source-Getter liefern den vorzeichenbehafteten Wert, Limit-Getter seinen Betrag. Limit-Setter ändern nur den Betrag und erhalten das gespeicherte Vorzeichen; Source-Setter erlauben die explizite Vorzeichenwahl. Widerstands-Presets schreiben direkt dieses Paar. AUTO berücksichtigt Messwert und Stellwertbetrag. Der manuelle Strommessbereich verändert I_SET nicht; ein Überschreiten bleibt über Overrange sichtbar. Die bisherigen Eingabegrenzen der Source- und Limit-Editoren bleiben bestehen. Der Moduswechsel übernimmt auch vorhandene Limits oberhalb des Strommessbereichs ohne Begrenzung oder Nullsetzen.
+
+Persistenz speichert Version 2 und migriert das aktive Paar aus Version 1; Details in Settings.md. Neue Vorzeichen und Modus werden gemeinsam gespeichert. Keine zusätzliche Messhistorie, keine Änderung der Core-Zuständigkeiten.
+
+Der explizit konfigurierte Strom-Sweep nutzt weiterhin seinen eigenen Stromverlauf und sein Spannungslimit, unabhängig vom GUI-Source-Modus. Reale ADC-/DAC-Treiber sind weiterhin nicht implementiert.
+
+Validierung: Host-Tests Settings, Current Ranges, Hardware/Simulation, Sweep, Acquisition, Multicore und Menu Navigation. Die Simulationstests umfassen alle vier Lastmodelle mit jeweils negativem, positivem und null V_SET/I_SET (36 Kombinationen), Moduswechsel ohne zusätzlichen Messpunkt und explizite Polaritätswechsel im Current-Modus. Weitere Tests prüfen Vorzeichenübernahme in beide Richtungen, negative Null, unveränderte Beträge sowie Migration und gespeicherte Vorzeichen nach Neustart.
+
+Alle genannten Host-Tests und der Pico-Build waren am 29.11.2026 erfolgreich. Build: 91.128 Byte statisches RAM (unverändert gegenüber dem vorherigen Zwischenstand), 183.528 Byte Flash. Kein Firmware-Upload.
+
+## RP2040- und W5500-Pinbelegung – 30.11.2026
+
+Maßgeblich für diese Pinliste ist [Mainboard-Blatt 12 vom 30.11.2026](<doc/hardware/Main_Board/SCH_MAIN_BOARD 2.0_12-RP2040_2026-11-30.svg>). Diese neue Revision ersetzt die ältere Pinbeschreibung von Blatt 12 vom 10.11.2026 oben, soweit sie abweicht. GPIO-Nummern und physische Pico-Pinnummern sind getrennt angegeben. Die Tabelle beschreibt die Schaltung, nicht den Implementierungsstand der Treiber.
+
+| Funktion / Netz | Pico-GPIO | Pico-Pin | Zuständigkeit |
+| --- | ---: | ---: | --- |
+| Encoder A / `ENC_A` | GP0 | 1 | Frontplatte |
+| Encoder B / `ENC_B` | GP1 | 2 | Frontplatte |
+| Lüfter-Tachosignal / `FAN_SENSE` | GP2 | 4 | System |
+| Ausgangstaster / `BTN_OUTPUT_EN` | GP3 | 5 | Frontplatte |
+| `I2C0_SDA` | GP4 | 6 | Core 1: MCP23017 und DS3231 |
+| `I2C0_SCL` | GP5 | 7 | Core 1: MCP23017 und DS3231 |
+| Lüftersteuerung / `FAN_PWM` | GP6 | 9 | System |
+| W5500-Interrupt / `ETH_INT_N` | GP8 | 11 | Core 0; aktiv low |
+| `BUZZER` | GP9 | 12 | Core 0 |
+| `D_DAC_CS` | GP10 | 14 | Core 1 / SPI0 |
+| `D_ADC_CS` | GP11 | 15 | Core 1 / SPI0 |
+| `SPI1_MISO` | GP12 | 16 | Core 0: Display und W5500 |
+| `D_ZHIGH_EN` | GP13 | 17 | Core 1 |
+| `SPI1_CLK` | GP14 | 19 | Core 0: Display und W5500 |
+| `SPI1_MOSI` | GP15 | 20 | Core 0: Display und W5500 |
+| `SPI0_MISO` | GP16 | 21 | Core 1: ADC/DAC über Isolator |
+| Display-CS / `DISP_CS_N` | GP17 | 22 | Core 0 |
+| `SPI0_CLK` | GP18 | 24 | Core 1: ADC/DAC über Isolator |
+| `SPI0_MOSI` | GP19 | 25 | Core 1: ADC/DAC über Isolator |
+| Display-Powerdown / `DISP_PD_N` | GP20 | 26 | Core 0 |
+| Display-Interrupt / `DISP_INT` | GP21 | 27 | Core 0 |
+| W5500-CS / `ETH_CS_N` | GP22 | 29 | Core 0 |
+| Encoder-Taster / `ENC_SW_N` | GP26 | 31 | Frontplatte; aktiv low |
+
+GP7, GP27 und GP28 sind auf diesem Blatt keinem Funktionsnetz zugeordnet. Der W5500 an U181 erhält `MOSI`, `SCLK`, `MISO`, `CS` und `INT` über die oben genannten Netze sowie 3,3 V und DGND. Sein `RST`-Anschluss ist auf Blatt 12 **nicht** einem Pico-GPIO zugeordnet; daher keine steuerbare Ethernet-Resetleitung annehmen. W5500 und Display teilen SPI1, haben aber getrennte CS-Leitungen (GP22 bzw. GP17). Der spätere Treiber muss die Transaktionen und SPI-Einstellungen nacheinander auf Core 0 abwickeln.

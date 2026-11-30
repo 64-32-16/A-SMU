@@ -3,7 +3,11 @@
 #include <math.h>
 
 struct PlotPoint { double x; double y; bool valid; };
-struct PlotRange { double start = 0; double division = 1; bool automatic = true; };
+// Ranges and streamed points use plot coordinates (log10 for logarithmic axes).
+// Convert only at the data boundary and for physical-unit labels/editors.
+struct PlotRange { double start = 0; double division = 1; bool automatic = true; bool logarithmic = false;
+    double ToPlot(double value) const { return logarithmic ? (value>0?log10(value):NAN) : value; }
+    double ToValue(double value) const { return logarithmic ? pow(10.0,value) : value; } };
 
 // Clip a normalized line to [0,1] x [0,1] before converting to display integers.
 inline bool ClipPlotLine(double& x0, double& y0, double& x1, double& y1)

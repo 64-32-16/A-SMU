@@ -19,6 +19,7 @@ public:
     void SetOnSimulation(ButtonClickHandler handler) {_onSimulation=handler;}
     void SetOnHome(ButtonClickHandler handler);
     void SetOnGraph(ButtonClickHandler handler);
+    void SetOnIVGraph(ButtonClickHandler handler) {_onIVGraph=handler;}
     void SetOnHistogram(ButtonClickHandler handler);
     void SetOnReadingTable(ButtonClickHandler handler);
     void Draw() override;
@@ -40,6 +41,7 @@ private:
     Button _back;
     Button _items[6][5];
     ButtonClickHandler _onGraph = nullptr;
+    ButtonClickHandler _onIVGraph = nullptr;
     ButtonClickHandler _onHistogram = nullptr;
     ButtonClickHandler _onReadingTable = nullptr;
     bool _placeholder = false;

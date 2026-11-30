@@ -1,6 +1,6 @@
 """3D printable A-SMU enclosure, 240 x 110 x 300 mm, CadQuery.
 
-Recessed removable front/rear in grooves. Blank rear. Two-piece shells fit
+Recessed removable front/rear in grooves. Rear with IEC aperture and fan vents. Two-piece shells fit
 CORE One INDX; separate rails and bolted joining straps. No metal variant edits.
 X=width,Y=front to rear,Z=up. STL exports are individually oriented for printing.
 """
@@ -12,6 +12,7 @@ import struct
 from collections import Counter
 import cadquery as cq
 from ASMU_Frontausschnitte import apply_front_cutouts
+from ASMU_Rueckausschnitte import apply_rear_cutouts, preview_rear
 
 ROOT=Path(__file__).resolve().parent
 
@@ -79,6 +80,8 @@ def build(p):
     parts['Frontplatte']=box(pc,ps,pc,w-2*pc,pt,h-2*pc)
     parts['Rueckplatte']=box(pc,d-ps-pt,pc,w-2*pc,pt,h-2*pc)
     parts,cutmeta=apply_front_cutouts(parts,p,ROOT/'Front_Quelle.sc')
+    parts,rear_meta=apply_rear_cutouts(parts,p)
+    cutmeta['rear_panel']=rear_meta
     # Full-width joining bars on BOTH planar faces; M3 brass insert pockets.
     bar=box((w-p['join_width'])/2,p['split_y']-p['join_depth']/2,t,
             p['join_width'],p['join_depth'],p['join_thickness'])
@@ -225,6 +228,7 @@ def validate(parts,p,out,cutmeta):
     assert imported.isValid() and len(imported.Solids())==len(parts)
     report['assembly_step_solids']=len(parts)
     report['front_cutouts']=cutmeta
+    report['rear_panel']=cutmeta['rear_panel']
     # Verify the requested absolute vertical moves from the preceding model.
     before=json.loads((ROOT/'Front_Vorversion_100mm.json').read_text())
     deltas=[]
@@ -294,6 +298,7 @@ def main():
     (out/'Pruefprotokoll.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
     from Vorschau import preview
     preview(parts,p,out)
+    preview_rear(parts,p,out)
     print(json.dumps({'parts':len(parts),'dimensions':report['assembly_XYZ_mm'],'all_print_parts_fit':True,'upper_right_drop':p['upper_right_drop']}))
 
 

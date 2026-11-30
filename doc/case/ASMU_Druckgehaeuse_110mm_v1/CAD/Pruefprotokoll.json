@@ -1,0 +1,548 @@
+{
+  "unit": "mm",
+  "parts": {
+    "Steg_links": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        218.455,
+        190.106,
+        6.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 6732,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 44824.882
+    },
+    "Steg_rechts": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        218.455,
+        190.106,
+        6.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 6732,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 44824.882
+    },
+    "Frontplatte": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        233.6,
+        103.6,
+        3.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 2504,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 41432.225
+    },
+    "Rueckplatte": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        233.6,
+        103.6,
+        3.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 12,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 72602.883
+    },
+    "Steg_Boden": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        210.0,
+        50.0,
+        6.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 1692,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 62741.576
+    },
+    "Steg_Deckel": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        210.0,
+        50.0,
+        6.0
+      ],
+      "fits_with_brim": true,
+      "triangles": 9524,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 54194.483
+    },
+    "Boden_vorne": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        240.0,
+        150.0,
+        54.85
+      ],
+      "fits_with_brim": true,
+      "triangles": 2852,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 157113.47
+    },
+    "Boden_hinten": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        240.0,
+        150.0,
+        54.85
+      ],
+      "fits_with_brim": true,
+      "triangles": 2836,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 158069.67
+    },
+    "Deckel_vorne": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        240.0,
+        150.0,
+        54.85
+      ],
+      "fits_with_brim": true,
+      "triangles": 18996,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 148328.956
+    },
+    "Deckel_hinten": {
+      "valid_solid": true,
+      "step_roundtrip": true,
+      "print_XYZ_mm": [
+        240.0,
+        150.0,
+        54.85
+      ],
+      "fits_with_brim": true,
+      "triangles": 18980,
+      "closed_two_manifold_edges": true,
+      "mesh_volume_mm3": 149285.157
+    }
+  },
+  "collisions": {
+    "Steg_links/Steg_rechts": 0.0,
+    "Steg_links/Frontplatte": 0.0,
+    "Steg_links/Rueckplatte": 0.0,
+    "Steg_links/Steg_Boden": 0.0,
+    "Steg_links/Steg_Deckel": 0.0,
+    "Steg_links/Boden_vorne": 0.0,
+    "Steg_links/Boden_hinten": 0.0,
+    "Steg_links/Deckel_vorne": 0.0,
+    "Steg_links/Deckel_hinten": 0.0,
+    "Steg_rechts/Frontplatte": 0.0,
+    "Steg_rechts/Rueckplatte": 0.0,
+    "Steg_rechts/Steg_Boden": 0.0,
+    "Steg_rechts/Steg_Deckel": 0.0,
+    "Steg_rechts/Boden_vorne": 0.0,
+    "Steg_rechts/Boden_hinten": 0.0,
+    "Steg_rechts/Deckel_vorne": 0.0,
+    "Steg_rechts/Deckel_hinten": 0.0,
+    "Frontplatte/Rueckplatte": 0.0,
+    "Frontplatte/Steg_Boden": 0.0,
+    "Frontplatte/Steg_Deckel": 0.0,
+    "Frontplatte/Boden_vorne": 0.0,
+    "Frontplatte/Boden_hinten": 0.0,
+    "Frontplatte/Deckel_vorne": 0.0,
+    "Frontplatte/Deckel_hinten": 0.0,
+    "Rueckplatte/Steg_Boden": 0.0,
+    "Rueckplatte/Steg_Deckel": 0.0,
+    "Rueckplatte/Boden_vorne": 0.0,
+    "Rueckplatte/Boden_hinten": 0.0,
+    "Rueckplatte/Deckel_vorne": 0.0,
+    "Rueckplatte/Deckel_hinten": 0.0,
+    "Steg_Boden/Steg_Deckel": 0.0,
+    "Steg_Boden/Boden_vorne": 0.0,
+    "Steg_Boden/Boden_hinten": 0.0,
+    "Steg_Boden/Deckel_vorne": 0.0,
+    "Steg_Boden/Deckel_hinten": 0.0,
+    "Steg_Deckel/Boden_vorne": 0.0,
+    "Steg_Deckel/Boden_hinten": 0.0,
+    "Steg_Deckel/Deckel_vorne": 0.0,
+    "Steg_Deckel/Deckel_hinten": 0.0,
+    "Boden_vorne/Boden_hinten": 0.0,
+    "Boden_vorne/Deckel_vorne": 0.0,
+    "Boden_vorne/Deckel_hinten": 0.0,
+    "Boden_hinten/Deckel_vorne": 0.0,
+    "Boden_hinten/Deckel_hinten": 0.0,
+    "Deckel_vorne/Deckel_hinten": 0.0
+  },
+  "lid_lifts_mm": [
+    0.15,
+    1,
+    4,
+    8,
+    15,
+    40,
+    80
+  ],
+  "printer_xyz_mm": [
+    248.0,
+    205.0,
+    270.0
+  ],
+  "brim_allowance_mm": 3.0,
+  "strength": "not assessed",
+  "holes_lowered_mm": 5.0,
+  "panels_insert_from_above_without_lid": true,
+  "display_reference_136x97_clear_of_shells": true,
+  "display_frame_height_mm": 97.0,
+  "display_frame_vertical_margins_mm": [
+    3.525422878811847,
+    3.4745771211881475
+  ],
+  "assembly_XYZ_mm": [
+    240.0,
+    300.0,
+    110.0
+  ],
+  "assembly_step_solids": 10,
+  "front_cutouts": {
+    "source": "Front_Quelle.sc",
+    "source_panel_mm": [
+      230.0,
+      120.0
+    ],
+    "target_panel_mm": [
+      233.6,
+      103.6,
+      3.0
+    ],
+    "translation_relative_to_panel_lower_left_mm": [
+      1.7999999999999972,
+      -8.200000000000003
+    ],
+    "scaling": 1,
+    "jack_pitch_mm": [
+      19.05,
+      19.05
+    ],
+    "aperture_count": 8,
+    "cutouts": [
+      {
+        "type": "Displayausschnitt",
+        "curves": [
+          "l5",
+          "l6",
+          "l7",
+          "l8"
+        ],
+        "center_from_panel_lower_left_mm": [
+          93.13484024578008,
+          51.3
+        ],
+        "global_center_xz_mm": [
+          96.33484024578009,
+          54.5
+        ],
+        "width_mm": 124.00000000000003,
+        "height_mm": 79.0,
+        "area_mm2": 9796.0
+      },
+      {
+        "type": "Buchse_abgeflacht",
+        "curves": [
+          "a4",
+          "l42",
+          "a5",
+          "l43"
+        ],
+        "center_from_panel_lower_left_mm": [
+          191.00138207564416,
+          41.25752965327267
+        ],
+        "global_center_xz_mm": [
+          194.20138207564415,
+          44.45752965327267
+        ],
+        "width_mm": 12.0,
+        "height_mm": 10.5,
+        "area_mm2": 107.19465775388716,
+        "diameter_mm": 12
+      },
+      {
+        "type": "Buchse_abgeflacht",
+        "curves": [
+          "a6",
+          "l45",
+          "a7",
+          "l46"
+        ],
+        "center_from_panel_lower_left_mm": [
+          191.00138207564416,
+          22.207529653272662
+        ],
+        "global_center_xz_mm": [
+          194.20138207564415,
+          25.40752965327266
+        ],
+        "width_mm": 11.999999999999943,
+        "height_mm": 10.499999999999996,
+        "area_mm2": 107.19465775388683,
+        "diameter_mm": 12
+      },
+      {
+        "type": "Buchse_abgeflacht",
+        "curves": [
+          "a8",
+          "l48",
+          "a9",
+          "l49"
+        ],
+        "center_from_panel_lower_left_mm": [
+          210.05138207564417,
+          41.25752965327267
+        ],
+        "global_center_xz_mm": [
+          213.25138207564416,
+          44.45752965327267
+        ],
+        "width_mm": 12.0,
+        "height_mm": 10.499999999999993,
+        "area_mm2": 107.19465775388704,
+        "diameter_mm": 12
+      },
+      {
+        "type": "Buchse_abgeflacht",
+        "curves": [
+          "a10",
+          "l51",
+          "a11",
+          "l52"
+        ],
+        "center_from_panel_lower_left_mm": [
+          210.05138207564417,
+          22.207529653272662
+        ],
+        "global_center_xz_mm": [
+          213.25138207564416,
+          25.40752965327266
+        ],
+        "width_mm": 11.999999999999943,
+        "height_mm": 10.499999999999996,
+        "area_mm2": 107.19465775388683,
+        "diameter_mm": 12
+      },
+      {
+        "type": "Rundbohrung",
+        "curves": [
+          "c3"
+        ],
+        "center_from_panel_lower_left_mm": [
+          185.24898060340038,
+          73.40527252190095
+        ],
+        "global_center_xz_mm": [
+          188.44898060340037,
+          76.60527252190096
+        ],
+        "width_mm": 7.0,
+        "height_mm": 7.0,
+        "area_mm2": 38.48451000647496,
+        "diameter_mm": 7.0
+      },
+      {
+        "type": "Rundbohrung",
+        "curves": [
+          "c4"
+        ],
+        "center_from_panel_lower_left_mm": [
+          213.05568218748445,
+          73.40527252190095
+        ],
+        "global_center_xz_mm": [
+          216.25568218748444,
+          76.60527252190096
+        ],
+        "width_mm": 9.0,
+        "height_mm": 9.0,
+        "area_mm2": 63.61725123519331,
+        "diameter_mm": 9.0
+      },
+      {
+        "type": "Rundbohrung",
+        "curves": [
+          "c5"
+        ],
+        "center_from_panel_lower_left_mm": [
+          14.604896629622388,
+          16.8
+        ],
+        "global_center_xz_mm": [
+          17.804896629622387,
+          20.0
+        ],
+        "width_mm": 9.0,
+        "height_mm": 9.0,
+        "area_mm2": 63.61725123519331,
+        "diameter_mm": 9.0
+      }
+    ],
+    "ignored_open_geometry": [
+      [
+        "l44"
+      ],
+      [
+        "l47"
+      ],
+      [
+        "l50"
+      ],
+      [
+        "l53"
+      ],
+      [
+        "l54",
+        "l57",
+        "l56"
+      ]
+    ],
+    "removed_front_volume_mm3": 31171.492930477252,
+    "verified_through_apertures": 8
+  },
+  "front_moves_from_previous_version": [
+    {
+      "curves": [
+        "l5",
+        "l6",
+        "l7",
+        "l8"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        5.0
+      ]
+    },
+    {
+      "curves": [
+        "a4",
+        "l42",
+        "a5",
+        "l43"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "curves": [
+        "a6",
+        "l45",
+        "a7",
+        "l46"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "curves": [
+        "a8",
+        "l48",
+        "a9",
+        "l49"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "curves": [
+        "a10",
+        "l51",
+        "a11",
+        "l52"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "curves": [
+        "c3"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "curves": [
+        "c4"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "curves": [
+        "c5"
+      ],
+      "delta_xz_mm": [
+        0.0,
+        10.0
+      ]
+    }
+  ],
+  "sense_output_drop_from_previous_110mm_revision": 10,
+  "shell_halves_length_mm": {
+    "Boden_vorne": 150.0,
+    "Boden_hinten": 150.0,
+    "Deckel_vorne": 150.0,
+    "Deckel_hinten": 150.0
+  },
+  "side_fasteners": {
+    "per_half_per_side_per_shell": 2,
+    "total": 16,
+    "y_mm": [
+      35.0,
+      115.0,
+      185.0,
+      265.0
+    ],
+    "z_mm": [
+      47.0,
+      63.0
+    ]
+  },
+  "bottom_and_lid_bars": {
+    "count": 2,
+    "size_mm": [
+      210.0,
+      50.0,
+      6.0
+    ],
+    "screws_per_half_per_bar": 2,
+    "total_screws": 8,
+    "insert_pockets_total": 8,
+    "nuts": 0
+  },
+  "inserts": {
+    "nominal_outer_diameter_mm": 3.8,
+    "length_mm": 5.7,
+    "remaining_wall_mm": 0.2999999999999998,
+    "pilot_fit": "nominal bore; establish insertion fit using coupon"
+  },
+  "coupon": {
+    "triangles": 2544,
+    "closed_two_manifold_edges": true,
+    "mesh_volume_mm3": 3911.993
+  }
+}

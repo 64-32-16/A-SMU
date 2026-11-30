@@ -48,15 +48,15 @@ int main() {
     assert(reboot.GetMeasureMode()==MeasureMode::Power && reboot.GetSourceMode()==SourceMode::Current);
     assert(reboot.GetVoltageRange()==VoltageRange::Range30V && reboot.GetCurrentRange()==CurrentRange::Range1A);
     assert(reboot.GetVoltageRangeMode()==RangeMode::Manual && reboot.GetCurrentRangeMode()==RangeMode::Manual);
-    assert(reboot.GetVoltageSourceValue()==-12.5f && reboot.GetVoltageLimitValue()==25);
-    assert(reboot.GetCurrentSourceValue()==-.5f && reboot.GetCurrentLimitValue()==.75f);
+    assert(reboot.GetVoltageSourceValue()==-25 && reboot.GetVoltageLimitValue()==25);
+    assert(reboot.GetCurrentSourceValue()==-.75f && reboot.GetCurrentLimitValue()==.75f);
     assert(reboot.GetNplcProfile()==5 && reboot.GetOutputOffState()==OutputOffState::ZHigh);
     assert(!reboot.GetUserInterfaceSettings().keyClick && reboot.GetUserInterfaceSettings().backlightPercent==80);
     assert(reboot.GetUserInterfaceSettings().dimmerMinutes==120 && !reboot.GetOutputOn());
     reboot.ServicePersistentSettings(0);reboot.ServicePersistentSettings(Delay*5);assert(memory.writes==1);
     // Identical / rejected values, measurements, UI activity, buffer changes and
     // excluded runtime settings never trigger a write.
-    reboot.SetVoltageSourceValue(-12.5f);reboot.SetVoltageSourceValue(NAN);
+    reboot.SetVoltageSourceValue(-25);reboot.SetVoltageSourceValue(NAN);
     assert(!reboot.SetBacklightPercent(0));assert(!reboot.SetNplcProfile(255));
     reboot.SetKeyClick(false);reboot.SetSimulationEnabled(true);reboot.SetOutputOn(false);
     reboot.SetTriggerMode(TriggerMode::Manual);reboot.SetGraphStyle(GraphStyle::Points);
@@ -107,6 +107,24 @@ int main() {
         assert(invalid.GetVoltageSourceValue()==0 && invalid.GetMeasureMode()==MeasureMode::Voltage);
         assert(invalid.GetUserInterfaceSettings().backlightPercent==UserInterfaceSettings().backlightPercent);
         unsigned writes=memory.writes;invalid.ServicePersistentSettings(Delay*10);assert(memory.writes==writes);
+    }
+    // Migrate distinct V1 source/limit slots using only the formerly active pair.
+    for(unsigned mode=0;mode<2;++mode) {
+        MemoryStorage legacy=valid;legacy.bytes[4]=1;legacy.bytes[14]=mode;
+        const float oldValues[]={-4,12,-.02f,.03f};
+        memcpy(legacy.bytes+24,oldValues,sizeof(oldValues));UpdateCrc(legacy);
+        SystemClass migrated;assert(migrated.BeginPersistentSettings(legacy));
+        assert(migrated.GetVoltageSetpoint()==(mode?12:-4));
+        assert(migrated.GetCurrentSetpoint()==(mode?-.02f:.03f));
+        const float v=migrated.GetVoltageSetpoint(),i=migrated.GetCurrentSetpoint();
+        migrated.SetSourceMode(mode?SourceMode::Voltage:SourceMode::Current);
+        const float switchedV=mode?copysignf(fabsf(v),i):v;
+        const float switchedI=mode?i:copysignf(fabsf(i),v);
+        assert(migrated.GetVoltageSetpoint()==switchedV && migrated.GetCurrentSetpoint()==switchedI);
+        assert(migrated.ServicePersistentSettings(0));assert(legacy.bytes[4]==2);
+        SystemClass loaded;assert(loaded.BeginPersistentSettings(legacy));
+        assert(loaded.GetVoltageSetpoint()==switchedV && loaded.GetCurrentSetpoint()==switchedI);
+        assert(!loaded.ServicePersistentSettings(1));
     }
     // Nested edits release only after the final end; retries survive millis wrap.
     MemoryStorage nestedStorage;SystemClass nested;nested.BeginPersistentSettings(nestedStorage);

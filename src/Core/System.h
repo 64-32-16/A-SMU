@@ -133,6 +133,8 @@ public:
     void ClearMeasurementBuffer();
     const GraphSettings& GetGraphSettings() const { return _graphSettings; }
     bool SetGraphStyle(GraphStyle style);
+    bool SetIVGraphStyle(GraphStyle style);
+    void SetIVGraphLog(bool xAxis,bool enabled) { (xAxis?_graphSettings.ivXLog:_graphSettings.ivYLog)=enabled; }
     const HistogramSettings& GetHistogramSettings() const { return _histogramSettings; }
     bool SetHistogramSettings(const HistogramSettings& settings);
     MeasureMode GetMeasureMode() const;
@@ -197,6 +199,10 @@ public:
 
     float GetPower() const;
 
+    float GetVoltageSetpoint() const {return _voltageSetpoint;}
+    float GetCurrentSetpoint() const {return _currentSetpoint;}
+
+    // Source access is signed; limit access edits magnitude, preserving polarity.
     float GetVoltageSourceValue() const;
     void SetVoltageSourceValue(float value);
     float GetVoltageSourceMin() const;
@@ -277,10 +283,9 @@ private:
     bool _outputOn;
     bool _simulationEnabled;
 
-    float _voltageSourceValue;
-    float _voltageLimitValue;
-    float _currentSourceValue;
-    float _currentLimitValue;
+    // User setpoints; active source polarity is translated to the physical DAC pair.
+    float _voltageSetpoint;
+    float _currentSetpoint;
     TriggerSettings _triggerSettings;
     TriggerController _trigger;
     uint8_t _nplcProfile=MeasurementTiming::Default;

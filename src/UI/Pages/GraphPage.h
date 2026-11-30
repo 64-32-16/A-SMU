@@ -13,7 +13,7 @@ public:
     void SetSystem(SystemClass* system);
     void SetOnBack(ButtonClickHandler handler);
     void SetOnHome(ButtonClickHandler handler);
-    void Open();
+    void Open(bool iv=false);
     void Draw() override;
     // Consumes multitouch and all remaining contacts until full release.
     bool HandleMultiTouch(const TouchFrame& frame,bool allowStart=true);
@@ -39,6 +39,7 @@ private:
     static void Format(double value,const char* unit,char* text,size_t size);
     SystemClass* _system;
     GraphState _state;
+    GraphState _otherState; // Separate viewports; both consume the same non-owning buffer view.
     Button _buttons[29];
     char _captions[29][56] = {};
     Panel _editor;

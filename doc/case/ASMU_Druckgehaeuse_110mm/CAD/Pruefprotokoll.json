@@ -49,9 +49,9 @@
         3.0
       ],
       "fits_with_brim": true,
-      "triangles": 12,
+      "triangles": 8312,
       "closed_two_manifold_edges": true,
-      "mesh_volume_mm3": 72602.883
+      "mesh_volume_mm3": 59615.465
     },
     "Steg_Boden": {
       "valid_solid": true,
@@ -410,7 +410,129 @@
       ]
     ],
     "removed_front_volume_mm3": 31171.492930477252,
-    "verified_through_apertures": 8
+    "verified_through_apertures": 8,
+    "rear_panel": {
+      "view": "rear exterior; u from housing left, z from housing bottom",
+      "cad_transform": "global X = housing width - rear-view u",
+      "iec": {
+        "width_mm": 61.0,
+        "height_mm": 30.0,
+        "corner_radius_mm": 2.5,
+        "rear_left_mm": 20.0,
+        "housing_bottom_mm": 20.0,
+        "global_bounds_xz_mm": [
+          159.0,
+          220.0,
+          20.0,
+          50.0
+        ],
+        "left_offset_status": "20 mm assumed; bottom 20 mm specified"
+      },
+      "fan": {
+        "body_reference_mm": [
+          60,
+          60
+        ],
+        "centre_from_rear_left_bottom_mm": [
+          180.0,
+          45.0
+        ],
+        "centre_from_right_mm": 60.0,
+        "vent_field_mm": [
+          70.0,
+          70.0
+        ],
+        "slot_count": 18,
+        "slot_width_mm": 2.0,
+        "slot_length_mm": 70.0,
+        "material_web_mm": 2.0,
+        "slot_centres_z_mm": [
+          11.0,
+          15.0,
+          19.0,
+          23.0,
+          27.0,
+          31.0,
+          35.0,
+          39.0,
+          43.0,
+          47.0,
+          51.0,
+          55.0,
+          59.0,
+          63.0,
+          67.0,
+          71.0,
+          75.0,
+          79.0
+        ],
+        "open_area_mm2": 2504.548667764616,
+        "screw_holes": "not specified; none added"
+      },
+      "through_apertures": 19,
+      "removed_volume_mm3": 12987.550865548721
+    }
+  },
+  "rear_panel": {
+    "view": "rear exterior; u from housing left, z from housing bottom",
+    "cad_transform": "global X = housing width - rear-view u",
+    "iec": {
+      "width_mm": 61.0,
+      "height_mm": 30.0,
+      "corner_radius_mm": 2.5,
+      "rear_left_mm": 20.0,
+      "housing_bottom_mm": 20.0,
+      "global_bounds_xz_mm": [
+        159.0,
+        220.0,
+        20.0,
+        50.0
+      ],
+      "left_offset_status": "20 mm assumed; bottom 20 mm specified"
+    },
+    "fan": {
+      "body_reference_mm": [
+        60,
+        60
+      ],
+      "centre_from_rear_left_bottom_mm": [
+        180.0,
+        45.0
+      ],
+      "centre_from_right_mm": 60.0,
+      "vent_field_mm": [
+        70.0,
+        70.0
+      ],
+      "slot_count": 18,
+      "slot_width_mm": 2.0,
+      "slot_length_mm": 70.0,
+      "material_web_mm": 2.0,
+      "slot_centres_z_mm": [
+        11.0,
+        15.0,
+        19.0,
+        23.0,
+        27.0,
+        31.0,
+        35.0,
+        39.0,
+        43.0,
+        47.0,
+        51.0,
+        55.0,
+        59.0,
+        63.0,
+        67.0,
+        71.0,
+        75.0,
+        79.0
+      ],
+      "open_area_mm2": 2504.548667764616,
+      "screw_holes": "not specified; none added"
+    },
+    "through_apertures": 19,
+    "removed_volume_mm3": 12987.550865548721
   },
   "front_moves_from_previous_version": [
     {

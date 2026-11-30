@@ -65,5 +65,15 @@
   "jack_raise": 10.0,
   "join_width": 210.0,
   "join_depth": 50.0,
-  "join_thickness": 6.0
+  "join_thickness": 6.0,
+  "rear_iec_width": 61.0,
+  "rear_iec_height": 30.0,
+  "rear_iec_radius": 2.5,
+  "rear_iec_left": 20.0,
+  "rear_iec_bottom": 20.0,
+  "rear_fan_right": 60.0,
+  "rear_fan_bottom": 45.0,
+  "rear_vent_field": 70.0,
+  "rear_vent_width": 2.0,
+  "rear_vent_count": 18
 }
