@@ -1,5 +1,54 @@
 # A-SMU System Rules
 
+## Communication / LOCAL und REMOTE – 01.12.2026
+
+Netzwerkkonfiguration: DHCP ist der Default. MENU > Communication > Configure
+öffnet Mode, Static IP, Subnet mask und Gateway. IPv4-Eingabe verwendet den
+bestehenden NumericEntryDialog mit Punkteingabe. Im DHCP-Modus sind die festen
+Adressfelder deaktiviert, ihre gespeicherten Werte bleiben für später erhalten.
+Die Statusansicht zeigt die tatsächlich aktive Adresse getrennt vom Entwurf.
+
+SystemClass besitzt die dauerhafte NetworkSettings-Konfiguration und einen
+ausdrücklichen, transaktionalen Netzwerkentwurf. GUI-Felder halten nur
+Formatierungstexte; Cancel bzw. Verlassen übernimmt den Entwurf nicht.
+Apply validiert gewöhnliche IPv4-Unicast-Hostadresse, zusammenhängende Maske
+(/1 bis /30) und Gateway im gleichen Subnetz (0.0.0.0 = keines), übernimmt
+die Konfiguration und erhöht eine Änderungskennung. Core 0 speichert zuerst
+erfolgreich und beendet dann SCPI-Client, Server und Ethernet; nach Reset und
+Neukonfiguration startet Ethernet mit DHCP oder fester IP und Port 5025 erneut.
+Bei Speicherfehler bleibt die aktuelle Verbindung bestehen, Wiederholung folgt
+gemäß Persistenz-Service. SCPI-Verbindungen müssen nach Apply neu aufgebaut werden.
+EEPROM-Version 3 migriert Version 1/2 mit DHCP, siehe Settings.md.
+
+Hosttests für Validierung, Entwurf/Apply/Cancel, Dialogsperre, Persistenz und
+Migration erfolgreich. Nach Upload DHCP und SCPI am Prototype geprüft.
+Der Nutzer bestätigt den vollständigen Live-Wechsel DHCP -> Static -> DHCP
+einschließlich Speicherung über die GUI als erfolgreich (01.12.2026).
+
+`SystemClass::GetCommunicationStatus()` liefert den zentralen
+Laufzeitstatus für Ethernet-Initialisierung, Link, IP, MAC, SCPI-Server und Client.
+Der Status wird nicht in EEPROM gespeichert. Der Transport aktualisiert ihn auf
+Core 0; GUI-Seiten lesen ihn ausschließlich aus SystemClass. Der TCP-Port ist
+einmalig als `SystemClass::ScpiTcpPort` definiert.
+
+LOCAL bedeutet kein verbundener SCPI-Client, REMOTE bedeutet verbundener
+SCPI-Client, auch ohne gesendeten Befehl. Die GUI bleibt in beiden Zuständen
+bedienbar. Das ist unabhängig von Local/Remote Sense. Bei erkanntem TCP-Abbau
+kehrt die Anzeige zu LOCAL zurück; ein stiller Verbindungsabbruch kann erst bei
+Erkennung durch TCP sichtbar werden. Es gibt noch keine exklusive Fernsteuerung.
+
+Main zeigt den Zustand im Header. MENU > SYSTEM > Communication zeigt denselben
+Zustand sowie Link, DHCP-IP, MAC und SCPI-Serverstatus mit Port. MENU und HOME
+stehen gemäß StyleGuide oben. Netzwerkstatus wird alle 250 ms aktualisiert;
+der Clientzustand nach jedem ServiceScpiTcp-Aufruf.
+
+Prototype-Test 01.12.2026: SCPI-Source-Moduswechsel und Stromsollwert werden in
+der GUI korrekt nachgeführt (Nutzerbestätigung). 2 mA außerhalb des gewählten
+Strombereichs erzeugen -222; 2 µA werden übernommen. REMOTE bleibt auch bei
+GUI-Bedienung aktiv, solange der Client verbunden ist. Siehe SCPI.md für die
+aktuelle Befehlsliste und das Testprotokoll. PCB bezeichnet die fertige Platine,
+Prototype den bisherigen Testaufbau; die genannten Tests gelten für Prototype.
+
 ## Entwicklungsweg â€“ 19.11.2026
 
 Zuerst die gesamte GUI mit echtem Pico/Display und simulierten SMU-Funktionen fertigstellen. Ziel: GUI â†” SystemClass â†” Hardware-Schnittstelle â†” Simulation / reale Hardware. SystemClass bleibt die einzige Quelle fÃ¼r Domain-Werte. Die bisherige Demo-Messwertsimulation ist noch kein vollstÃ¤ndiger Hardware-Layer. Komponenten und offene Unterschiede zwischen Software- und Hardwarebereichen stehen in [Hardware.md](Hardware.md). SPI-AnschlÃ¼sse werden direkt aus dem Schaltplan Ã¼bernommen.
@@ -574,5 +623,12 @@ Maßgeblich für diese Pinliste ist [Mainboard-Blatt 12 vom 30.11.2026](<doc/har
 | Display-Interrupt / `DISP_INT` | GP21 | 27 | Core 0 |
 | W5500-CS / `ETH_CS_N` | GP22 | 29 | Core 0 |
 | Encoder-Taster / `ENC_SW_N` | GP26 | 31 | Frontplatte; aktiv low |
+| W5500-Reset / `ETH_RST_N` (Ergänzung 01.12.2026) | GP28 | 34 | Core 0; aktiv low; Verdrahtung am Testboard bestätigt |
 
-GP7, GP27 und GP28 sind auf diesem Blatt keinem Funktionsnetz zugeordnet. Der W5500 an U181 erhält `MOSI`, `SCLK`, `MISO`, `CS` und `INT` über die oben genannten Netze sowie 3,3 V und DGND. Sein `RST`-Anschluss ist auf Blatt 12 **nicht** einem Pico-GPIO zugeordnet; daher keine steuerbare Ethernet-Resetleitung annehmen. W5500 und Display teilen SPI1, haben aber getrennte CS-Leitungen (GP22 bzw. GP17). Der spätere Treiber muss die Transaktionen und SPI-Einstellungen nacheinander auf Core 0 abwickeln.
+GP7 und GP27 bleiben frei. Im Schaltplanstand vom 30.11.2026 ist auch GP28 noch keinem Funktionsnetz und W5500-RST keinem Pico-GPIO zugeordnet. Nutzerfreigabe und Verdrahtungsbestätigung vom 01.12.2026: GP28 ist für `ETH_RST_N` reserviert und auf der Testplatine mit W5500-RST verbunden. Die Firmware aktiviert den Resetablauf (`W5500_RESET_CONNECTED=true` in `src/main.cpp`).
+
+Resetbeschaltung: RSTn mit Pull-up nach 3,3 V (etwa 10 kΩ, sofern nicht bereits auf dem Modul vorhanden); keine direkte Verbindung nach 3,3 V parallel zum GPIO-Ausgang. Normalzustand HIGH, Reset LOW. Der Ablauf hält RSTn 1 ms LOW und wartet nach HIGH 50 ms vor dem ersten W5500-Zugriff. Beide SPI-CS-Leitungen werden zuvor auf HIGH gesetzt. Der Ablauf läuft auf Core 0 vor der Display- und Ethernet-Initialisierung.
+
+Der W5500 an U181 erhält `MOSI`, `SCLK`, `MISO`, `CS` und `INT` über die oben genannten Netze sowie 3,3 V und DGND. W5500 und Display teilen SPI1, haben aber getrennte CS-Leitungen (GP22 bzw. GP17). Die Zugriffe benötigen SPI-Transaktionen und gegenseitige Absicherung auf Core 0, siehe `SharedSpiW5500.h` und den verifizierten LAN-Test in `SCPI.md`.
+
+Hardwaretest 01.12.2026 nach Aktivierung von GP28 und Upload: Initialisierung und Empfang funktionieren. Beim ersten Start nach Hardware-Reset blieb DHCP ohne Wiederholung hängen (TX-Zähler 1). Deshalb bearbeitet Core 0 neben `handlePackets()` auch `sys_check_timeouts()` alle 20 ms unter der Ethernet-Kontextsperre. Nach erneutem Upload erhielt das Board per DHCP `192.168.178.24`; fünf von fünf Pings erfolgreich (2–11 ms), ARP mit MAC `66:07:E3:4F:69:22`. SCPI bleibt im Netzwerk-Diagnosemodus deaktiviert. Reset-Pulsform wurde nicht mit einem Oszilloskop gemessen.

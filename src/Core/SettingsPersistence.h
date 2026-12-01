@@ -13,7 +13,7 @@ public:
 };
 class SettingsPersistence {
 public:
-    static constexpr size_t RecordSize=48;
+    static constexpr size_t RecordSize=64;
     static constexpr uint32_t RetryDelayMs=30000;
     enum class Status : uint8_t {NotStarted, Defaults, Loaded, Pending, Saved, Error};
     bool Begin(SystemClass& system,SettingsStorage& storage);

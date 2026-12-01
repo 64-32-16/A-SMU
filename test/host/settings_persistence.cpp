@@ -15,10 +15,11 @@ struct MemoryStorage : SettingsStorage {
 };
 void UpdateCrc(MemoryStorage& memory) {
     auto* p=memory.bytes;uint32_t crc=0xffffffffu;
-    for(unsigned i=0;i<sizeof(memory.bytes)-4;++i) {
+    const unsigned size=unsigned(p[6])|(unsigned(p[7])<<8);
+    for(unsigned i=0;i<size-4;++i) {
         crc^=p[i];for(unsigned j=0;j<8;++j) crc=(crc>>1)^((crc&1)?0xedb88320u:0);
     }
-    crc=~crc;for(unsigned i=0;i<4;++i) p[sizeof(memory.bytes)-4+i]=crc>>(8*i);
+    crc=~crc;for(unsigned i=0;i<4;++i) p[size-4+i]=crc>>(8*i);
 }
 int main() {
     MemoryStorage memory;SystemClass system;
@@ -110,7 +111,7 @@ int main() {
     }
     // Migrate distinct V1 source/limit slots using only the formerly active pair.
     for(unsigned mode=0;mode<2;++mode) {
-        MemoryStorage legacy=valid;legacy.bytes[4]=1;legacy.bytes[14]=mode;
+        MemoryStorage legacy=valid;legacy.bytes[4]=1;legacy.bytes[6]=48;legacy.bytes[14]=mode;
         const float oldValues[]={-4,12,-.02f,.03f};
         memcpy(legacy.bytes+24,oldValues,sizeof(oldValues));UpdateCrc(legacy);
         SystemClass migrated;assert(migrated.BeginPersistentSettings(legacy));
@@ -121,7 +122,7 @@ int main() {
         const float switchedV=mode?copysignf(fabsf(v),i):v;
         const float switchedI=mode?i:copysignf(fabsf(i),v);
         assert(migrated.GetVoltageSetpoint()==switchedV && migrated.GetCurrentSetpoint()==switchedI);
-        assert(migrated.ServicePersistentSettings(0));assert(legacy.bytes[4]==2);
+        assert(migrated.ServicePersistentSettings(0));assert(legacy.bytes[4]==3);
         SystemClass loaded;assert(loaded.BeginPersistentSettings(legacy));
         assert(loaded.GetVoltageSetpoint()==switchedV && loaded.GetCurrentSetpoint()==switchedI);
         assert(!loaded.ServicePersistentSettings(1));
@@ -138,5 +139,31 @@ int main() {
     MemoryStorage unavailable;unavailable.available=false;SystemClass noStorage;
     assert(!noStorage.BeginPersistentSettings(unavailable));assert(noStorage.GetSettingsStorageStatus()==Status::Error);
     noStorage.SetKeyClick(false);noStorage.ServicePersistentSettings(Delay);assert(unavailable.writes==0);
+    // V2 settings migrate without losing values; network defaults to DHCP.
+    MemoryStorage v2=valid;v2.bytes[4]=2;v2.bytes[6]=48;UpdateCrc(v2);
+    SystemClass migratedV2;assert(migratedV2.BeginPersistentSettings(v2));
+    assert(migratedV2.GetNetworkSettings().dhcp);
+    assert(migratedV2.GetVoltageSetpoint()==reboot.GetVoltageSetpoint());
+    assert(migratedV2.ServicePersistentSettings(0) && v2.bytes[4]==3);
+    MemoryStorage networkStorage;SystemClass network;network.BeginPersistentSettings(networkStorage);
+    assert(network.GetNetworkSettings().dhcp);
+    network.BeginNetworkEdit();network.SetNetworkDraftDhcp(false);
+    assert(!network.ApplyNetworkSettings()); // missing IP
+    assert(!network.SetNetworkDraftAddress(0,"256.1.1.1"));
+    assert(!network.SetNetworkDraftAddress(0,"1.2.3"));
+    assert(network.SetNetworkDraftAddress(0,"192.168.178.24"));
+    assert(network.SetNetworkDraftAddress(1,"255.0.255.0"));assert(!network.ApplyNetworkSettings());
+    assert(network.SetNetworkDraftAddress(1,"255.255.255.0"));
+    assert(network.SetNetworkDraftAddress(2,"192.168.1.1"));assert(!network.ApplyNetworkSettings());
+    assert(network.SetNetworkDraftAddress(2,"192.168.178.1"));
+    network.ServicePersistentSettings(0);assert(networkStorage.writes==0); // draft never saved
+    assert(network.ApplyNetworkSettings() && network.GetNetworkGeneration()==1);
+    assert(network.ServicePersistentSettings(1));
+    SystemClass networkBoot;assert(networkBoot.BeginPersistentSettings(networkStorage));
+    assert(!networkBoot.GetNetworkSettings().dhcp && networkBoot.GetNetworkSettings().ip[3]==24);
+    networkBoot.BeginNetworkEdit();networkBoot.SetNetworkDraftDhcp(true);
+    assert(networkBoot.ApplyNetworkSettings() && networkBoot.ServicePersistentSettings(2));
+    SystemClass dhcpBoot;assert(dhcpBoot.BeginPersistentSettings(networkStorage));
+    assert(dhcpBoot.GetNetworkSettings().dhcp && dhcpBoot.GetNetworkSettings().ip[3]==24);
     puts("PASS: settings round trip, immediate commit, live edit deferral, no-op/rejected/transient changes, AUTO ranges, resistance presets, revert, retry, wrap, CRC/version/value validation, defaults");
 }

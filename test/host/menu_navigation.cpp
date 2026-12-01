@@ -9,6 +9,7 @@
 #include "UI/Pages/SweepPage.h"
 #include "UI/Panels/MeasurePanel.h"
 #include "UI/Pages/InfoPage.h"
+#include "UI/Pages/CommunicationPage.h"
 #include "UI/Pages/SourceSettingsPage.h"
 #include "UI/Panels/SourceModePopup.h"
 #include "UI/Panels/NumberPadPopup.h"
@@ -74,6 +75,8 @@ static void EditSource(SourceSettingsPage::Setting setting) {
 }
 static unsigned homeCalls = 0;
 static void Home(Button*) { ++homeCalls; }
+static unsigned communicationCalls=0;
+static void Communication(Button*) {++communicationCalls;}
 
 int main()
 {
@@ -105,6 +108,39 @@ int main()
             Tap(page, page.GetChild(0)); Draw(page); assert(Has("MENU"));
         }
     assert(count == 14);
+    page.SetOnCommunication(Communication);
+    Tap(page,page.GetChild(2+5*5+1));assert(communicationCalls==1);
+    CommunicationPage communication(0,0,800,480);
+    SystemClass communicationSystem;communication.SetSystem(&communicationSystem);
+    communication.SetOnBack(Home);communication.SetOnHome(Home);communication.Open();
+    texts.clear();communication.Draw();assert(Has("COMMUNICATION") && Has("LOCAL") && Has("Not assigned"));
+    CommunicationStatus communicationStatus;
+    communicationStatus.initialized=true;communicationStatus.linkOn=true;
+    communicationStatus.listening=true;communicationStatus.clientConnected=true;
+    strcpy(communicationStatus.ip,"192.168.178.24");
+    strcpy(communicationStatus.mac,"66:07:E3:4F:69:22");
+    communicationSystem.SetCommunicationStatus(communicationStatus);
+    texts.clear();communication.Draw();
+    assert(Has("REMOTE") && Has("192.168.178.24") && Has("66:07:E3:4F:69:22") && Has("SCPI client connected"));
+    communicationSystem.SetScpiClientConnected(false);
+    texts.clear();communication.Draw();assert(Has("LOCAL") && Has("SCPI server listening"));
+    Tap(communication,communication.GetChild(2));texts.clear();communication.Draw();
+    assert(Has("Address mode") && Has("DHCP"));
+    Tap(communication,communication.GetChild(4));
+    assert(!communicationSystem.GetNetworkDraft().dhcp && communicationSystem.GetNetworkSettings().dhcp);
+    Tap(communication,communication.GetChild(3));texts.clear();communication.Draw();
+    assert(Has("Invalid IP / mask / gateway"));
+    Tap(communication,communication.GetChild(5));
+    const unsigned beforeModalHome=homeCalls;
+    Tap(communication,communication.GetChild(1));assert(homeCalls==beforeModalHome);
+    Tap(communication,static_cast<Container*>(communication.GetChild(8))->GetChild(16));
+    assert(communicationSystem.SetNetworkDraftAddress(0,"192.168.178.24"));
+    assert(communicationSystem.SetNetworkDraftAddress(2,"192.168.178.1"));
+    Tap(communication,communication.GetChild(3));
+    assert(!communicationSystem.GetNetworkSettings().dhcp && communicationSystem.GetNetworkGeneration()==1);
+    Tap(communication,communication.GetChild(2));Tap(communication,communication.GetChild(4));
+    Tap(communication,communication.GetChild(2)); // cancel DHCP draft
+    assert(!communicationSystem.GetNetworkSettings().dhcp);
     Tap(page, page.GetChild(1)); assert(homeCalls == count+1);
     SystemClass system;system.SetSimulationEnabled(true);
     MeasureSettingsPage settings(0,0,800,480);settings.SetSystem(&system);

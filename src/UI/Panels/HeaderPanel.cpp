@@ -81,7 +81,7 @@ void HeaderPanel::UpdateTexts()
         static_cast<unsigned int>(seconds));
 
     _triggerLabel.SetText(_system?_system->GetAcquisitionStatusText():"IDLE");
-    _controlLabel.SetText("LOCAL");
+    _controlLabel.SetText(_system->GetControlStatusText());
     _lanLabel.SetText(_system?_system->GetHardwareStatusText():"--");
     _timeLabel.SetText(_timeTextBuffer);
 }

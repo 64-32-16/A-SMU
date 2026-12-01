@@ -5,6 +5,7 @@
 #include "Buffer.h"
 #include "SettingsPersistence.h"
 #include "GraphSettings.h"
+#include "NetworkSettings.h"
 #include "Histogram.h"
 #include "MeasurementSettings.h"
 #include "UserInterfaceSettings.h"
@@ -80,9 +81,36 @@ enum class OcpSetting : uint8_t
     Range1A
 };
 
+struct CommunicationStatus {
+    bool initialized=false;
+    bool linkOn=false;
+    bool listening=false;
+    bool clientConnected=false;
+    char ip[16]={};
+    char mac[18]={};
+};
+
 class SystemClass
 {
 public:
+    static constexpr uint16_t ScpiTcpPort=5025;
+    const NetworkSettings& GetNetworkSettings() const {return _networkSettings;}
+    const NetworkSettings& GetNetworkDraft() const {return _networkDraft;}
+    void BeginNetworkEdit() {_networkDraft=_networkSettings;}
+    void SetNetworkDraftDhcp(bool dhcp) {_networkDraft.dhcp=dhcp;}
+    bool SetNetworkDraftAddress(unsigned field,const char* text) {
+        return field<3 && NetworkSettings::Parse(text,field==0?_networkDraft.ip:field==1?_networkDraft.mask:_networkDraft.gateway);
+    }
+    bool ApplyNetworkSettings() {
+        if(!_networkDraft.IsValid()) return false;
+        _networkSettings=_networkDraft;++_networkGeneration;return true;
+    }
+    uint32_t GetNetworkGeneration() const {return _networkGeneration;}
+    const CommunicationStatus& GetCommunicationStatus() const {return _communication;}
+    void SetCommunicationStatus(const CommunicationStatus& status) {_communication=status;}
+    void SetScpiClientConnected(bool connected) {_communication.clientConnected=connected;}
+    bool IsRemoteConnected() const {return _communication.clientConnected;}
+    const char* GetControlStatusText() const {return IsRemoteConnected()?"REMOTE":"LOCAL";}
     SystemClass();
     SystemClass(const SystemClass&)=delete;
     SystemClass& operator=(const SystemClass&)=delete;
@@ -257,6 +285,9 @@ private:
 
 private:
     SettingsPersistence _settingsPersistence;
+    CommunicationStatus _communication;
+    NetworkSettings _networkSettings,_networkDraft;
+    uint32_t _networkGeneration=0;
     UserInterfaceSettings _uiSettings;
     uint32_t _lastUserActivityMs=0;
     bool _backlightDimmed=false;

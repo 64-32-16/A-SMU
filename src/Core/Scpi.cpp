@@ -36,32 +36,50 @@ bool Scpi::Execute(const char* line,char* reply,size_t capacity) {
         snprintf(reply,capacity,"%d,\"%s\"\n",_error,_errorText);
         _error=0;_errorText="No error";return true;
     }
+    if(Equal(start,"SOUR:FUNC?") || Equal(start,"SOURCE:FUNCTION?")) {
+        Reply(reply,capacity,_system.GetSourceMode()==SourceMode::Voltage?"VOLT":"CURR");return true;
+    }
     const bool voltageQuery=Equal(start,"SOUR:VOLT?") || Equal(start,"SOURCE:VOLTAGE?");
-    if(voltageQuery) {
-        if(_system.GetSourceMode()!=SourceMode::Voltage) {Error(-221,"Settings conflict");return false;}
-        snprintf(reply,capacity,"%.9g\n",static_cast<double>(_system.GetVoltageSourceValue()));return true;
+    const bool currentQuery=Equal(start,"SOUR:CURR?") || Equal(start,"SOURCE:CURRENT?");
+    if(voltageQuery || currentQuery) {
+        if(_system.GetSourceMode()!=(voltageQuery?SourceMode::Voltage:SourceMode::Current)) {Error(-221,"Settings conflict");return false;}
+        snprintf(reply,capacity,"%.9g\n",static_cast<double>(voltageQuery?_system.GetVoltageSourceValue():_system.GetCurrentSourceValue()));return true;
     }
     if(Equal(start,"OUTP?") || Equal(start,"OUTPUT?")) {
         Reply(reply,capacity,_system.GetOutputOn()?"1":"0");return true;
     }
     char* value=nullptr;
+    bool current=false,function=false;
     // Case-insensitive command header, with a mandatory space before data.
     char* space=start;while(*space && !isspace(static_cast<unsigned char>(*space))) ++space;
     if(*space) {
         *space++=0;
         if(Equal(start,"SOUR:VOLT") || Equal(start,"SOURCE:VOLTAGE")) value=space;
+        else if(Equal(start,"SOUR:CURR") || Equal(start,"SOURCE:CURRENT")) {value=space;current=true;}
+        else if(Equal(start,"SOUR:FUNC") || Equal(start,"SOURCE:FUNCTION")) {value=space;function=true;}
     }
     if(value) {
-        if(_system.GetSourceMode()!=SourceMode::Voltage) {Error(-221,"Settings conflict");return false;}
-        if(_system.IsSweepRunning()) {Error(-221,"Settings conflict");return false;}
         while(isspace(static_cast<unsigned char>(*value))) ++value;
+        if(function) {
+            if(_system.IsSweepRunning()) {Error(-221,"Settings conflict");return false;}
+            if(Equal(value,"VOLT") || Equal(value,"VOLTAGE")) _system.SetSourceMode(SourceMode::Voltage);
+            else if(Equal(value,"CURR") || Equal(value,"CURRENT")) _system.SetSourceMode(SourceMode::Current);
+            else Error(-222,"Data out of range");
+            return false;
+        }
+        if(_system.GetSourceMode()!=(current?SourceMode::Current:SourceMode::Voltage) || _system.IsSweepRunning()) {
+            Error(-221,"Settings conflict");return false;
+        }
         char* tail=nullptr;const double parsed=strtod(value,&tail);
         while(tail && isspace(static_cast<unsigned char>(*tail))) ++tail;
         if(tail==value || !tail || *tail || !isfinite(parsed) ||
-           parsed<_system.GetVoltageSourceMin() || parsed>_system.GetVoltageSourceMax()) {
+           parsed<(current?_system.GetCurrentSourceMin():_system.GetVoltageSourceMin()) ||
+           parsed>(current?_system.GetCurrentSourceMax():_system.GetVoltageSourceMax())) {
             Error(-222,"Data out of range");return false;
         }
-        _system.SetVoltageSourceValue(static_cast<float>(parsed));return false;
+        if(current) _system.SetCurrentSourceValue(static_cast<float>(parsed));
+        else _system.SetVoltageSourceValue(static_cast<float>(parsed));
+        return false;
     }
     Error(-113,"Undefined header");return false;
 }

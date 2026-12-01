@@ -35,6 +35,8 @@ SystemClass::SystemClass()
 
 void SystemClass::Reset()
 {
+    _communication=CommunicationStatus();
+    _networkSettings=NetworkSettings();_networkDraft=_networkSettings;_networkGeneration=0;
     if(_acquisition) {_acquisition->Configure(false,Hardware::Request(),Hardware::SimulationSettings());_acquisition->Clear();}
     _acquisitionStats=Hardware::AcquisitionStats();
     if(_backend) {Hardware::Request off;_backend->Apply(off);}

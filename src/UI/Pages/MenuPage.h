@@ -11,6 +11,7 @@ public:
     MenuPage(int16_t x, int16_t y, int16_t w, int16_t h);
     void Open();
     void SetOnInfo(ButtonClickHandler h) {_onInfo=h;}
+    void SetOnCommunication(ButtonClickHandler h) {_onCommunication=h;}
     void SetOnSystemSettings(ButtonClickHandler h) {_onSystemSettings=h;}
     void SetOnSourceSettings(ButtonClickHandler h) {_onSourceSettings=h;}
     void SetOnSweep(ButtonClickHandler h) {_onSweep=h;}
@@ -32,6 +33,7 @@ private:
     ButtonClickHandler _onSweep=nullptr;
     ButtonClickHandler _onTrigger=nullptr;
     ButtonClickHandler _onInfo=nullptr;
+    ButtonClickHandler _onCommunication=nullptr;
     ButtonClickHandler _onSourceSettings=nullptr;
     ButtonClickHandler _onMeasureSettings=nullptr;
     ButtonClickHandler _onSystemSettings=nullptr;

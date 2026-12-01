@@ -6,6 +6,8 @@
 class NumericEntryDialog : public Panel {
 public:
     using AcceptHandler=bool (*)(void*,double);
+    using TextAcceptHandler=bool (*)(void*,const char*);
+    void OpenAddress(const char* title,const char* value,TextAcceptHandler accept,void* context);
     NumericEntryDialog();
     void Open(const char* title,double value,AcceptHandler accept,void* context);
     void Close();
@@ -17,5 +19,6 @@ private:
     char _title[80]={},_input[32]={};
     bool _replace=true,_invalid=false;
     AcceptHandler _accept=nullptr;
+    TextAcceptHandler _textAccept=nullptr;
     void* _context=nullptr;
 };

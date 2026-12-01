@@ -24,7 +24,12 @@ NumericEntryDialog::NumericEntryDialog():Panel(0,0,800,480)
 void NumericEntryDialog::Open(const char* title,double value,AcceptHandler accept,void* context)
 {
     Panel::TouchEnd(-1,-1);snprintf(_title,sizeof(_title),"%s",title);snprintf(_input,sizeof(_input),"%.8g",value);
+    _textAccept=nullptr;_keys[11].SetEnabled(true);_keys[12].SetEnabled(true);
     _accept=accept;_context=context;_replace=true;_invalid=false;SetVisible(true);ClearFocus();GD.RequestBackdropCapture();
+}
+void NumericEntryDialog::OpenAddress(const char* title,const char* value,TextAcceptHandler accept,void* context) {
+    Open(title,0,nullptr,context);snprintf(_input,sizeof(_input),"%s",value);_textAccept=accept;
+    _keys[11].SetEnabled(false);_keys[12].SetEnabled(false);
 }
 void NumericEntryDialog::Close() {Panel::TouchEnd(-1,-1);SetVisible(false);}
 void NumericEntryDialog::TouchEnd(int16_t x,int16_t y)
@@ -37,6 +42,10 @@ void NumericEntryDialog::Key(unsigned key)
 {
     if(key==16) {Close();return;}
     if(key==15) {
+        if(_textAccept) {
+            if(_textAccept(_context,_input)) Close();else _invalid=true;
+            return;
+        }
         char* end=nullptr;const double value=strtod(_input,&end);
         if(end!=_input && *end=='\0' && isfinite(value) && _accept && _accept(_context,value)) Close();
         else _invalid=true;
@@ -61,6 +70,6 @@ void NumericEntryDialog::Draw()
     GD.DrawSolidRoundedRect(134,91,532,44,0,0x0A0A0A);
     GD.ColorRGB(Theme::ValueGreen);GD.cmd_text(146,113,strlen(_input)>22?26:strlen(_input)>16?28:Theme::FontPopupInput,OPT_CENTERY,_input);
     GD.ColorRGB(_invalid?0xFF6060:Theme::ToolbarText);
-    GD.cmd_text(400,417,26,OPT_CENTERX,_invalid?"Invalid value or range":"Unit as titled; E = exponent (e.g. 1E-6)");
+    GD.cmd_text(400,417,26,OPT_CENTERX,_invalid?"Invalid value or range":_textAccept?"IPv4 address: four numbers, each 0 to 255":"Unit as titled; E = exponent (e.g. 1E-6)");
     Panel::Draw();
 }

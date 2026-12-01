@@ -1,59 +1,145 @@
-# SCPI V1 – Stand 30.11.2026
+# SCPI und Ethernet – Stand 01.12.2026
 
-`src/Core/Scpi.*` implements the first, transport-independent command interpreter. `ScpiLine.h` frames LF-terminated ASCII lines, accepts CRLF, and bounds input to 79 characters. Queries return one LF-terminated line. Commands are case insensitive; the listed short and long forms are accepted. Only one command per line is supported.
+## Aktueller Stand
 
-| Command | Response / effect |
+Die folgenden Funktionen sind auf dem **Prototype** implementiert und getestet.
+**PCB** bezeichnet die fertige Platine; die hier dokumentierten Hardwaretests
+beziehen sich auf den Prototype.
+
+- TCP-Port 5025, ein steuernder Client, Hostname `A-SMU`.
+- DHCP als Standard; feste IPv4-Adresse, Subnetzmaske und Gateway über
+  MENU > Communication > Configure einstellbar. Apply speichert und startet
+  das Netzwerk neu; die SCPI-Verbindung wird dabei getrennt.
+- Zuletzt beim automatischen DHCP-Test: IP `192.168.178.24`,
+  MAC `66:07:E3:4F:69:22`. Die aktuelle IP ist unter Communication sichtbar.
+- REMOTE bedeutet verbundener SCPI-Client, LOCAL bedeutet kein Client.
+  GUI-Bedienung bleibt möglich und hebt REMOTE nicht auf. Es gibt keine
+  exklusive Fernsteuerung und keine automatische lokale Übernahme bei Touch.
+- GUI und SCPI lesen und ändern denselben SystemClass-Zustand.
+- Reale ADC/DAC-Treiber fehlen noch; die SMU-Messfunktion läuft mit Simulation.
+
+## Befehle
+
+Befehle sind unabhängig von Groß-/Kleinschreibung. Die aufgeführten kurzen und
+langen Header werden akzeptiert. Pro Zeile wird ein Befehl verarbeitet.
+
+| Befehl / Langform | Antwort oder Wirkung |
 | --- | --- |
-| `*IDN?` | `A-SMU,A-SMU,0,0.1` (provisional identification) |
-| `SOUR:VOLT?`, `SOURCE:VOLTAGE?` | Current voltage source value in V |
-| `SOUR:VOLT <value>`, `SOURCE:VOLTAGE <value>` | Set voltage source via `SystemClass` |
-| `OUTP?`, `OUTPUT?` | `0` or `1` |
-| `SYST:ERR?`, `SYSTEM:ERROR?` | Oldest pending error, or `0,"No error"` |
+| `*IDN?` | `A-SMU,A-SMU,0,0.1` (vorläufige Kennung) |
+| `SOUR:FUNC?` / `SOURCE:FUNCTION?` | `VOLT` oder `CURR` |
+| `SOUR:FUNC VOLT` / `SOURCE:FUNCTION VOLTAGE` | Source Voltage wählen |
+| `SOUR:FUNC CURR` / `SOURCE:FUNCTION CURRENT` | Source Current wählen |
+| `SOUR:VOLT?` / `SOURCE:VOLTAGE?` | Spannungssollwert in Volt; nur Voltage-Modus |
+| `SOUR:VOLT <Wert>` / `SOURCE:VOLTAGE <Wert>` | Spannungssollwert setzen; nur Voltage-Modus |
+| `SOUR:CURR?` / `SOURCE:CURRENT?` | Stromsollwert in Ampere; nur Current-Modus |
+| `SOUR:CURR <Wert>` / `SOURCE:CURRENT <Wert>` | Stromsollwert setzen; nur Current-Modus |
+| `OUTP?` / `OUTPUT?` | Ausgangszustand `0` oder `1` |
+| `SYST:ERR?` / `SYSTEM:ERROR?` | Gespeicherten Fehler lesen und löschen; sonst `0,"No error"` |
 
-Both voltage commands reject Current source mode with `-221,"Settings conflict"`. An out-of-range or malformed value produces `-222,"Data out of range"`; an unknown command produces `-113,"Undefined header"`. V1 retains the first pending error in one fixed slot until it is read. All changes use the existing SystemClass state; no second setpoint is maintained.
+Moduswerte akzeptieren VOLT/VOLTAGE und CURR/CURRENT. Der Wechsel verwendet
+SetSourceMode wie die GUI, einschließlich der vorhandenen Vorzeichenregeln.
+Source-Werte sind vorzeichenbehaftet; die GUI zeigt den jeweils inaktiven
+Stellwert als Limitbetrag. Während eines Sweeps sind Moduswechsel und
+Sollwertänderungen gesperrt; gültige Abfragen bleiben möglich.
 
-The first hardware probe returned VERSIONR 0x00 because the module RESET pin was unconnected. With RESET connected, it returned VERSIONR 0x04 and initialized successfully. DHCP subsequently reported `192.168.178.127` on the test board. The RP2040's bundled `W5500lwIP` driver uses SPI1 with CS GP22 and INT GP8; no Arduino-core modifications or additional Ethernet dependency were needed.
+`OUTP ON/OFF` ist noch nicht implementiert und der vorgesehene nächste Schritt.
 
-The TCP server now listens on port 5025 on Core 0. It accepts one controlling client, reads at most 64 input bytes per main-loop iteration, handles split/combined LF-terminated lines, retains at most one bounded pending reply and discards a partial line on disconnect. USB CDC remains a diagnostics channel. Host parser tests and the Pico build passed; the firmware was uploaded and Flash verified.
+## Zeilenabschluss, Antworten und Fehler
 
-**LAN end-to-end test remains open:** from the PC at `192.168.178.106`, ping to the last reported board IP `192.168.178.127` returned `Destination host unreachable` and ARP had no entry. TCP could therefore not be tested. COM6 was held open by another serial process during the post-upload status check. Verify the board's current IP/link with one serial monitor, close it before another process opens COM6, and check that PC and board are on the same unrestricted LAN. The reported IP is DHCP-assigned for this hardware test, not the planned fixed production IP.
+Der Parser akzeptiert LF und CRLF. Einzelnes CR beendet keinen Befehl.
+Abfragen liefern eine LF-beendete Antwort, erfolgreiche Schreibbefehle keine.
+Auch abgelehnte Abfragen liefern keine direkte Antwort: danach SYST:ERR? senden.
+Mehrere vollständige Befehlszeilen dürfen in einer TCP-Übertragung stehen;
+auf mehrere Übertragungen aufgeteilte Zeilen werden zusammengesetzt.
 
-Run the parser test with `test\host\run_scpi.cmd`.
+| Fehler | Bedeutung |
+| --- | --- |
+| `-221,"Settings conflict"` | Spannungsbefehl in Current, Strombefehl in Voltage oder gesperrte Änderung während Sweep |
+| `-222,"Data out of range"` | Ungültiger Modus, ungültige/nicht endliche Zahl oder Wert außerhalb des aktiven Quellenbereichs |
+| `-113,"Undefined header"` | Unbekannter Befehl |
 
-## Verifizierter LAN-Test vom 30.11.2026
+V1 hält genau den ersten ausstehenden Fehler in einem festen Slot, bis er mit
+SYST:ERR? gelesen wird. Die nächste Abfrage liefert dann `0,"No error"`.
+Fließkommaantworten können kleine Darstellungsabweichungen enthalten:
+`1.99999999e-06` entspricht dem als 2 µA eingegebenen Sollwert.
 
-Aktueller Diagnosestand: statische IP `192.168.178.24`, MAC
-`66:07:E3:4F:69:22`, Hostname `A-SMU`; DHCP und SCPI-Server bleiben
-für diesen isolierten Start-/Empfangstest deaktiviert. Die folgenden
-Messungen ersetzen die früheren negativen Ping-Ergebnisse für diesen Build.
+PuTTY: Raw, Port 5025; Local echo und Local line editing nach Bedarf Force on.
+Implicit CR in every LF verhindert versetzte Antwortzeilen. Falls Enter nur CR
+sendet, Ctrl+J für LF verwenden. Einfügen per Rechtsklick oder Shift+Einfg.
 
-Der unveränderte Arduino-Pico-Treiber erwartet einen exklusiven SPI-Bus.
-Der Projektadapter `SharedSpiW5500` setzt pro Rohoperation 4 MHz/Mode 0;
-der Ethernet-Async-Kontext wird während der Hauptschleife einschließlich
-Displayzugriffen gesperrt. Core 1 und seine Erfassung bleiben unabhängig.
+## Architektur und Verdrahtung
 
-Nach der SPI-Synchronisierung blieben die automatischen Empfangsaufrufe im
-Test aus (`polls 0`), während sich mehr als 9.000 Bytes im W5500 ansammelten.
-Die Hauptschleife ruft deshalb alle 20 ms zusätzlich `handlePackets()` unter
-derselben Sperre auf. Der Bibliotheksaufruf verarbeitet höchstens neun Frames;
-die darunterliegenden Treiber-Warteschleifen besitzen weiterhin keine eigene
-Zeitgrenze. Der Diagnose-Watchdog bleibt aktiv.
+Core 0 besitzt USB, Ethernet, Display, SPI1 und SystemClass. Core 1 behält
+Erfassung und Sweep-Timing. Keine zweite Erfassung oder Messhistorie.
 
-Verifiziert nach Upload: fünf Ping-Antworten, kein Verlust, 5–19 ms;
-ARP-Eintrag am PC mit der korrekten MAC. RX-Zähler steigt, Empfangspuffer wird
-geleert, `INIT OK` und Link `ON`.
+W5500: SPI1 SCK GP14, MOSI GP15, MISO GP12; CS GP22. Display-CS ist GP17.
+INT ist an GP8 verdrahtet, der aktuelle Treiber verwendet jedoch Polling
+(`intr=-1`). Seit 01.12.2026 ist RSTn am Prototype bestätigt an GP28 (Pico-Pin 34).
+Beide CS werden zuerst HIGH gesetzt; Reset hält RSTn 1 ms LOW und wartet nach
+HIGH 50 ms vor Initialisierung. Pinregeln und Beschaltung stehen in system.md.
 
-Anschließender DHCP-Test, ebenfalls 30.11.2026: statische Konfiguration deaktiviert,
-Firmware hochgeladen und DHCP vergab erneut `192.168.178.24`. Fünf von fünf
-Pings erfolgreich (6–16 ms), korrekter ARP-Eintrag, RX-/TX-Zähler aktiv,
-Empfangspuffer leer und `INIT OK`. Der Diagnose-Watchdog bleibt aktiv;
-der SCPI-Server bleibt für diesen Test deaktiviert und ist noch zu prüfen.
+Der Adapter SharedSpiW5500 ergänzt die fehlenden SPI-Transaktionen des
+gebündelten Roh-Treibers. Eine Ethernet-Kontextsperre verhindert Hintergrund-
+zugriffe während GUI-Zugriffen. Alle 20 ms bearbeitet die Hauptschleife
+handlePackets() und sys_check_timeouts(), damit Empfang und DHCP-/TCP-Timer
+auch bei verzögertem Hintergrund-Callback laufen.
 
+Der Server liest maximal 64 Bytes pro Schleifendurchlauf und hält höchstens
+eine begrenzte Antwort vor. Eingabezeilen sind auf 79 Zeichen begrenzt.
+Bei Trennung wird die unvollständige Zeile verworfen. Ein zusätzlicher Client
+wird abgewiesen. USB CDC dient weiter der Diagnose. Ein Diagnose-Watchdog
+fängt Hänger beim Netzwerkstart oder im Betrieb durch Neustart mit anschließend
+übersprungenem Netzwerkstart ab. Unterliegende Treiber-Warteschleifen besitzen
+weiterhin keine eigene Zeitgrenze.
 
-Hardwarediagnose 30.11.2026: Der Treiber meldet direkt MAC `66:07:E3:4F:69:22`, W5500-Versionsregister `0x04` und Link `ON`. In mehreren Statusabfragen über mehr als 20 Sekunden blieb die IP jedoch unset. Die früher einmal gemeldete DHCP-Adresse `192.168.178.127` ist daher nicht als aktuelle Adresse zu verwenden; der PC erhielt für sie keinen ARP-Eintrag. DHCP-/Netzweg ist vor dem SCPI-LAN-Test zu klären.
+## Verifizierte Tests
 
+Automatisch: Hosttests für Parser, Navigation und Einstellungen einschließlich
+EEPROM-Version-3-Migration, Entwurf/Apply/Cancel und IPv4-Validierung erfolgreich;
+Pico-Build und Upload mit Flash-Verifikation erfolgreich.
 
-Display-Startdiagnose: Mit angeschlossenem W5500 wurde die EVE-Initialisierung zeitweise unzuverlässig. Firmwarekorrektur: GP17 (Display-CS) und GP22 (W5500-CS) werden als erste Setup-Aktion auf HIGH gesetzt, bevor SPI1 oder EVE initialisiert werden. Pico-Build erfolgreich; die Änderung ist noch nicht hochgeladen, während die Verdrahtung gemessen wird. Für einen definierten Zustand bereits vor Firmwarestart sollte W5500-CS hardwareseitig einen Pull-up nach 3,3 V haben; diese Bestückung ist am Test-Board zu prüfen. GP8/ETH_INT_N muss für den derzeitigen Interruptmodus tatsächlich verbunden sein.
+Am Prototype per TCP geprüft: Identifikation, Spannungs- und Strombefehle,
+Moduswechsel, Ausgangsabfrage, Fehlerabfrage und Fehlerlöschung. Ebenso kurze
+und lange Formen, Exponentschreibweise, aufgeteilte Zeilen, CRLF, mehrere
+Befehlszeilen, Trennen/Wiederverbinden sowie LOCAL -> REMOTE -> LOCAL.
+Die Sweep-Sperre der Modusänderung ist im Hosttest geprüft.
 
+Nutzerbestätigungen vom 01.12.2026:
 
-Nach dem Windows-Neustart (30.11.2026) meldet die laufende Interrupt-Firmware nach >40 s weiterhin `SPI OK`, `VERSIONR 0x04`, `link ON`, aber `IP unset`. Das belegt den physikalischen Link, nicht den Empfang von DHCP-Paketen. Der Core registriert bei einem angegebenen INT-Pin den Paketempfang über diesen GPIO; bei `intr=-1` nutzt er seinen vorgesehenen Paket-Polling-Handler. Für die nächste Diagnose ist `intr=-1` in `src/main.cpp` eingestellt und der Pico-Build erfolgreich. Kein Upload durch Codex; der Nutzer übernimmt COM6. Ein früherer Pollingversuch lieferte wegen konkurrierender COM6-Monitore kein verwertbares serielles Ergebnis.
+- Erste SCPI-Testfälle einschließlich Ablehnung der Spannungsbefehle nach
+  GUI-Wechsel auf Current erfolgreich.
+- Wechsel DHCP -> feste IP -> DHCP einschließlich Speicherung erfolgreich.
+- GUI zeigt SCPI-Moduswechsel und Stromänderungen korrekt an. Protokoll:
+
+```text
+SOUR:FUNC?       -> VOLT
+SOUR:FUNC CURR
+SOUR:CURR 0.002
+SYST:ERR?        -> -222,"Data out of range"
+SOUR:CURR 0.000002
+SOUR:CURR?       -> 1.99999999e-06
+SOUR:FUNC VOLT
+```
+
+2 mA lagen außerhalb des gewählten Strombereichs; 2 µA wurden übernommen.
+
+## Diagnoseergebnisse und verbleibende Prüfungen
+
+Am 30.11.2026 erschwerten Resetbeschaltung und gemeinsam genutztes SPI1 die
+Inbetriebnahme. VERSIONR 0x04, eine geschriebene MAC und Link ON belegten noch
+keine funktionierende Paketverarbeitung. Nach SPI-Absicherung blieb der
+Empfangsaufruf aus (`polls 0`), während sich über 9.000 Bytes im Chip sammelten.
+Explizite Empfangsverarbeitung löste das Problem: fünf von fünf Pings, 5–19 ms;
+anschließend DHCP mit erneut fünf von fünf Pings, 6–16 ms.
+
+Nach Hardware-Reset am 01.12.2026 fehlten zunächst DHCP-Wiederholungen (TX 1).
+Mit explizitem sys_check_timeouts() wurden DHCP und fünf Pings (2–11 ms)
+erfolgreich geprüft. Frühere IP 192.168.178.127 und negative Ping-Ergebnisse
+sind historische Diagnosen und beschreiben nicht den aktuellen Stand.
+
+Offen bleiben Langzeit-/Lasttests mit gleichzeitiger GUI-, Sweep- und
+SCPI-Nutzung sowie reale ADC/DAC-Hardware. Die Reset-Pulsform wurde nicht mit
+einem Oszilloskop gemessen. Keine automatische Rückkehr zu LOCAL bei GUI-Touch.
+
+Hosttests: `test\host\run_scpi.cmd`, `test\host\run_menu_navigation.cmd`
+und `test\host\run_settings.cmd`.

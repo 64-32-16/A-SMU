@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <W5500lwIP.h>
 #include <hardware/watchdog.h>
+#include <lwip/timeouts.h>
 
 #include "Core/Beeper.h"
 #include "Core/Hardware/EepromSettingsStorage.h"
@@ -17,6 +18,7 @@
 #include "UI/Pages/TriggerPage.h"
 #include "UI/Pages/SweepPage.h"
 #include "UI/Pages/InfoPage.h"
+#include "UI/Pages/CommunicationPage.h"
 #include "UI/Pages/MeasureSettingsPage.h"
 #include "UI/Pages/SourceSettingsPage.h"
 #include "UI/Pages/SystemSettingsPage.h"
@@ -44,8 +46,19 @@ EepromSettingsStorage settingsStorage;
 LwipIntfDev<Hardware::SharedSpiW5500> ethernet(22, SPI1, -1);
 // Set true only for the bounded register diagnostic without network startup.
 constexpr bool W5500_DIAGNOSTIC_ONLY=false;
-constexpr bool W5500_STATIC_START_TEST=false;
-constexpr bool W5500_NETWORK_DIAGNOSTIC=true;
+constexpr bool W5500_NETWORK_DIAGNOSTIC=false;
+constexpr bool W5500_RUNTIME_WATCHDOG=true;
+constexpr uint8_t W5500_RESET_PIN=28;
+// GP28 -> RSTn wiring confirmed on the test board, 2026-12-01.
+constexpr bool W5500_RESET_CONNECTED=true;
+void ResetW5500IfConnected() {
+    if(!W5500_RESET_CONNECTED) return;
+    digitalWrite(W5500_RESET_PIN,LOW);
+    pinMode(W5500_RESET_PIN,OUTPUT);
+    delay(1); // RSTn active low, minimum pulse 500 us.
+    digitalWrite(W5500_RESET_PIN,HIGH);
+    delay(50); // Allow startup before any W5500 SPI access.
+}
 constexpr uint32_t W5500_BEGIN_WATCHDOG_MARKER=0x41534D55;
 constexpr uint32_t W5500_RUNTIME_WATCHDOG_MARKER=0x41534D56;
 constexpr uint8_t W5500_MAC_ADDRESS[6]={0x66,0x07,0xE3,0x4F,0x69,0x22};
@@ -53,6 +66,12 @@ bool ethernetDetected=false;
 bool ethernetBeginTimedOut=false;
 bool ethernetRuntimeTimedOut=false;
 bool ethernetStaticConfigFailed=false;
+bool ConfigureNetworkAddress() {
+    const auto& settings=System.GetNetworkSettings();
+    if(settings.dhcp) return ethernet.config(IPAddress(0,0,0,0));
+    return ethernet.config(IPAddress(settings.ip),IPAddress(settings.gateway),
+        IPAddress(settings.mask),IPAddress(settings.gateway),IPAddress(0,0,0,0));
+}
 bool ethernetAddressReported=false;
 uint8_t ethernetVersion=0;
 uint8_t ethernetSocketStatusBeforeReset=0;
@@ -106,7 +125,7 @@ void WriteW5500SocketRegister(uint16_t address, uint8_t value) {
     digitalWrite(22, HIGH);
     SPI1.endTransaction();
 }
-WiFiServer scpiServer(5025);
+WiFiServer scpiServer(SystemClass::ScpiTcpPort);
 WiFiClient scpiClient;
 Scpi scpi(System);
 ScpiLine scpiLine(scpi);
@@ -159,6 +178,7 @@ TriggerPage triggerPage(0,0,800,480);
 SweepPage sweepPage(0,0,800,480);
 MenuPage menuPage(0, 0, 800, 480);
 InfoPage infoPage(0,0,800,480);
+CommunicationPage communicationPage(0,0,800,480);
 SourceSettingsPage sourceSettingsPage(0,0,800,480);
 MeasureSettingsPage measureSettingsPage(0,0,800,480);
 SystemSettingsPage systemSettingsPage(0,0,800,480);
@@ -194,6 +214,7 @@ void UpdateCaptionFromMode()
 
 void ShowMainPage()
 {
+    communicationPage.SetVisible(false);
     sweepPage.SetVisible(false);
     triggerPage.SetVisible(false);
     sourceSettingsPage.SetVisible(false);
@@ -297,6 +318,10 @@ void OpenInfoPage(Button*) {
     ShowMainPage();mainPage.SetVisible(false);infoPage.Open();
 }
 void BackFromInfo(Button*) {infoPage.SetVisible(false);menuPage.Open();}
+void OpenCommunicationPage(Button*) {
+    ShowMainPage();mainPage.SetVisible(false);communicationPage.Open();
+}
+void BackFromCommunication(Button*) {communicationPage.SetVisible(false);menuPage.Open();}
 void OpenSystemSettingsPage(Button*) {
     sourceSettingsPage.SetVisible(false);
     infoPage.SetVisible(false);
@@ -462,6 +487,10 @@ void setup()
     delay(200);
 
     Serial.println("A-SMU Arduino-Pico / UI Core 0 / simulation Core 1");
+    ResetW5500IfConnected();
+    Serial.println(W5500_RESET_CONNECTED?
+        "W5500 hardware reset on GP28 complete":
+        "W5500 hardware reset disabled: GP28 wiring not confirmed");
 
     GD.begin(0);
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
@@ -497,6 +526,10 @@ void setup()
     sourceSettingsPage.SetOnHome(OpenMainPage);
     sourceSettingsPage.SetOnSetting(EditSourceSetting);
     menuPage.SetOnInfo(OpenInfoPage);
+    menuPage.SetOnCommunication(OpenCommunicationPage);
+    communicationPage.SetSystem(&System);
+    communicationPage.SetOnBack(BackFromCommunication);
+    communicationPage.SetOnHome(OpenMainPage);
     infoPage.SetOnBack(BackFromInfo);
     infoPage.SetOnHome(OpenMainPage);
     menuPage.SetOnSimulation(OpenSimulationPage);
@@ -550,6 +583,7 @@ void setup()
     root.AddChild(&triggerPage);
     root.AddChild(&sweepPage);
     root.AddChild(&infoPage);
+    root.AddChild(&communicationPage);
     root.AddChild(&sourceSettingsPage);
     root.AddChild(&measureSettingsPage);
     root.AddChild(&systemSettingsPage);
@@ -611,11 +645,7 @@ void setup()
                 "W5500 lwIP begin timed out on previous boot; network skipped":
                 "W5500 runtime timed out on previous boot; network skipped");
         } else {
-            if(W5500_STATIC_START_TEST) {
-                ethernetStaticConfigFailed=!ethernet.config(
-                    IPAddress(192,168,178,24),IPAddress(192,168,178,1),
-                    IPAddress(255,255,255,0),IPAddress(192,168,178,1),IPAddress(0,0,0,0));
-            }
+            ethernetStaticConfigFailed=!ConfigureNetworkAddress();
             if(ethernetStaticConfigFailed) {
                 Serial.println("W5500 static IP configuration failed; network skipped");
             } else {
@@ -627,7 +657,7 @@ void setup()
                 watchdog_disable();
                 watchdog_hw->scratch[0]=0;
                 Serial.println(ethernetDetected?"W5500 lwIP initialized":"W5500 lwIP initialization failed");
-                if(ethernetDetected && W5500_NETWORK_DIAGNOSTIC) {
+                if(ethernetDetected && W5500_RUNTIME_WATCHDOG) {
                     watchdog_hw->scratch[0]=W5500_RUNTIME_WATCHDOG_MARKER;
                     watchdog_enable(2500,true);
                 }
@@ -658,7 +688,7 @@ void setup()
 
 void loop()
 {
-    if(ethernetDetected && W5500_NETWORK_DIAGNOSTIC) watchdog_update();
+    if(ethernetDetected && W5500_RUNTIME_WATCHDOG) watchdog_update();
     Hardware::EthernetBackgroundGuard networkGuard(ethernetDetected);
     // Frequent async-context releases can postpone the core's timed poll.
     // Explicitly drain RX on Core 0; handlePackets limits each call to 9 frames.
@@ -666,13 +696,34 @@ void loop()
     if(ethernetDetected && millis()-lastEthernetPoll>=20) {
         lastEthernetPoll=millis();
         ethernet.handlePackets();
+        // Service DHCP retries and TCP timers even if the async timer is delayed.
+        sys_check_timeouts();
     }
     ServiceScpiTcp();
+    System.SetScpiClientConnected(scpiClient && scpiClient.connected());
+    static uint32_t lastCommunicationUpdate=0;
+    if(millis()-lastCommunicationUpdate>=250) {
+        lastCommunicationUpdate=millis();
+        CommunicationStatus status=System.GetCommunicationStatus();
+        status.initialized=ethernetDetected;
+        status.linkOn=ethernetDetected && ethernet.linkStatus()==LinkON;
+        status.listening=ethernetDetected && !W5500_NETWORK_DIAGNOSTIC;
+        const IPAddress ip=ethernetDetected?ethernet.localIP():IPAddress(0,0,0,0);
+        if(ip!=IPAddress(0,0,0,0))
+            snprintf(status.ip,sizeof(status.ip),"%u.%u.%u.%u",ip[0],ip[1],ip[2],ip[3]);
+        else status.ip[0]=0;
+        if(ethernetVersion==0x04)
+            snprintf(status.mac,sizeof(status.mac),"%02X:%02X:%02X:%02X:%02X:%02X",
+                ethernetHardwareMac[0],ethernetHardwareMac[1],ethernetHardwareMac[2],
+                ethernetHardwareMac[3],ethernetHardwareMac[4],ethernetHardwareMac[5]);
+        System.SetCommunicationStatus(status);
+    }
     static uint32_t lastEthernetReport=0;
     if(millis()-lastEthernetReport>=5000) {
         lastEthernetReport=millis();
         Serial.print("W5500 status: ");
         Serial.print(W5500_DIAGNOSTIC_ONLY?"DIAG":ethernetBeginTimedOut?"INIT TIMEOUT":ethernetRuntimeTimedOut?"RUNTIME TIMEOUT":ethernetStaticConfigFailed?"CONFIG FAIL":ethernetDetected?"INIT OK":"INIT FAIL");
+        Serial.print(", control ");Serial.print(System.GetControlStatusText());
         Serial.print(", VERSIONR 0x");
         Serial.print(ethernetVersion, HEX);
         Serial.print(", IP ");
@@ -803,7 +854,9 @@ void loop()
     // No acquisition mutex is held while EEPROM parks Core 1.
     // Flash commit disables interrupts, including the beeper timeout. Let the
     // current tone finish first; retry next loop without blocking or a save delay.
+    bool settingsServiced=false;
     if(!Beeper.IsActive()) {
+        settingsServiced=true;
         const auto previousStorageStatus=System.GetSettingsStorageStatus();
         if(System.ServicePersistentSettings(millis())) Serial.println("Settings saved to EEPROM");
         else if(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error &&
@@ -811,6 +864,29 @@ void loop()
             Serial.println("ERROR: settings save failed; retry pending");
     }
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
+    static uint32_t appliedNetworkGeneration=0;
+    if(settingsServiced && appliedNetworkGeneration!=System.GetNetworkGeneration() && !System.HasPendingSettings() &&
+       System.GetSettingsStorageStatus()!=SettingsPersistence::Status::Error &&
+       System.GetSettingsStorageStatus()!=SettingsPersistence::Status::NotStarted) {
+        // Settings are durable before disconnecting the active controller.
+        appliedNetworkGeneration=System.GetNetworkGeneration();
+        watchdog_hw->scratch[0]=W5500_BEGIN_WATCHDOG_MARKER;
+        watchdog_enable(2500,true);
+        scpiClient.stop(0);scpiClient=WiFiClient();scpiServer.end();
+        scpiLine.Reset();scpiReplyLength=0;System.SetScpiClientConnected(false);
+        if(ethernetDetected) ethernet.end();
+        ethernetDetected=false;ethernetAddressReported=false;
+        ResetW5500IfConnected();
+        ethernetStaticConfigFailed=!ConfigureNetworkAddress();
+        if(!ethernetStaticConfigFailed) ethernetDetected=ethernet.begin(W5500_MAC_ADDRESS);
+        if(ethernetDetected && !W5500_NETWORK_DIAGNOSTIC) {ethernet.setDefault();scpiServer.begin();}
+        watchdog_disable();watchdog_hw->scratch[0]=0;
+        if(ethernetDetected && W5500_RUNTIME_WATCHDOG) {
+            watchdog_hw->scratch[0]=W5500_RUNTIME_WATCHDOG_MARKER;watchdog_enable(2500,true);
+        }
+        Serial.println(ethernetDetected?"Network settings applied":"Network restart failed");
+        return; // Re-enter with a guard matching the new interface state.
+    }
     if ((now - lastFrameMs) < FRAME_TIME_MS) return;
     bool frameReady;
     UI_TIMED(Begin, frameReady = GD.BeginFrame());

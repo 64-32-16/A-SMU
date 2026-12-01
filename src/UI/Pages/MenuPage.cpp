@@ -114,6 +114,7 @@ void MenuPage::SetOnReadingTable(ButtonClickHandler handler) { _onReadingTable=h
 
 void MenuPage::OpenFunction(uint8_t group, uint8_t item)
 {
+    if(group==5 && item==1 && _onCommunication) {_onCommunication(&_items[group][item]);return;}
     if(group==5 && item==4 && _onInfo) {_onInfo(&_items[group][item]);return;}
     if(group==5 && item==2 && _onSystemSettings) {_onSystemSettings(&_items[group][item]);return;}
     if(group==0 && item==1 && _onSweep) {_onSweep(&_items[group][item]);return;}

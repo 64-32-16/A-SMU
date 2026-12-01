@@ -4,7 +4,7 @@
 #include <math.h>
 namespace {
 constexpr uint32_t Magic=0x554D5341; // ASMU, little endian
-constexpr uint16_t Version=2;
+constexpr uint16_t Version=3;
 void Put16(uint8_t* p,uint16_t v) {p[0]=v;p[1]=v>>8;}
 void Put32(uint8_t* p,uint32_t v) {for(unsigned i=0;i<4;++i) p[i]=v>>(8*i);}
 uint16_t Get16(const uint8_t* p) {return uint16_t(p[0])|uint16_t(p[1])<<8;}
@@ -36,11 +36,23 @@ public:
         p[17]=s._uiSettings.keyClick?1:0;p[18]=s._uiSettings.backlightPercent;
         Put16(p+20,s._uiSettings.dimmerMinutes);
         PutFloat(p+24,s._voltageSetpoint);PutFloat(p+32,s._currentSetpoint);
-        Put32(p+44,Crc(p,44));
+        p[44]=s._networkSettings.dhcp?1:0;
+        memcpy(p+45,s._networkSettings.ip,4);memcpy(p+49,s._networkSettings.mask,4);
+        memcpy(p+53,s._networkSettings.gateway,4);
+        Put32(p+60,Crc(p,60));
     }
     static bool Decode(SystemClass& s,const uint8_t* p) {
-        if(Get32(p)!=Magic || (Get16(p+4)!=1 && Get16(p+4)!=Version) || Get16(p+6)!=SettingsPersistence::RecordSize ||
-           Get32(p+44)!=Crc(p,44)) return false;
+        const uint16_t version=Get16(p+4);
+        const unsigned size=version<=2?48:SettingsPersistence::RecordSize;
+        if(Get32(p)!=Magic || version<1 || version>Version || Get16(p+6)!=size ||
+           Get32(p+size-4)!=Crc(p,size-4)) return false;
+        NetworkSettings network;
+        if(version==Version) {
+            if(p[44]>1 || p[57] || p[58] || p[59]) return false;
+            network.dhcp=p[44]!=0;memcpy(network.ip,p+45,4);
+            memcpy(network.mask,p+49,4);memcpy(network.gateway,p+53,4);
+            if(!network.IsValid()) return false;
+        }
         if(p[8]>static_cast<uint8_t>(MeasureMode::Power) || p[9]>static_cast<uint8_t>(RangeMode::Manual) ||
            p[10]>=SystemClass::VoltageRangeCount || p[11]>static_cast<uint8_t>(RangeMode::Manual) ||
            p[12]>=SystemClass::CurrentRangeCount || p[13]>static_cast<uint8_t>(ResistanceRange::Range100kOhm) ||
@@ -58,9 +70,10 @@ public:
         const float imax=s.GetCurrentRangeMax(SystemClass::GetCurrentRangeAt(SystemClass::CurrentRangeCount-1));
         if(!isfinite(vs) || !isfinite(vl) || !isfinite(cs) || !isfinite(cl) ||
            fabsf(vs)>vmax || vl<0 || vl>vmax || fabsf(cs)>imax || cl<0 || cl>imax ||
-           (Get16(p+4)==Version && (Get32(p+28) || Get32(p+36)))) return false;
+           (version>=2 && (Get32(p+28) || Get32(p+36)))) return false;
         // Validate everything before applying anything. Do not invoke preset/range
         // setters here: their interactive side effects would overwrite saved values.
+        s._networkSettings=network;s._networkDraft=network;
         s._measureMode=static_cast<MeasureMode>(p[8]);s._voltageRangeMode=vm;s._voltageRange=vr;
         s._currentRangeMode=im;s._currentRange=ir;s._resistanceRange=static_cast<ResistanceRange>(p[13]);
         s._sourceMode=static_cast<SourceMode>(p[14]);s._outputOffState=static_cast<OutputOffState>(p[15]);
