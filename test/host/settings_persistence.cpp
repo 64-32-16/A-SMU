@@ -61,6 +61,7 @@ int main() {
     assert(!reboot.SetBacklightPercent(0));assert(!reboot.SetNplcProfile(255));
     reboot.SetKeyClick(false);reboot.SetSimulationEnabled(true);reboot.SetOutputOn(false);
     reboot.SetTriggerMode(TriggerMode::Manual);reboot.SetGraphStyle(GraphStyle::Points);
+    reboot.LogEvent(EventCode::UndefinedHeader);reboot.SetErrorBeepEnabled(false);reboot.ClearEventLog();
     reboot.Buffer.AddSample(1,2,.1f);reboot.ClearMeasurementBuffer();reboot.RegisterUserActivity(10);
     reboot.ServicePersistentSettings(Delay*6);reboot.ServicePersistentSettings(Delay*8);assert(memory.writes==1);
     // Reverting before commit cancels the pending write.

@@ -1,5 +1,34 @@
 # A-SMU System Rules
 
+## Tabellenstil - 01.12.2026
+
+Event Log und DataList verwenden Theme::FontTable (28), hellgraue
+Spaltenkoepfe Theme::ListHeaderText (#B0B0B0) und Theme::TableRowHeight (36).
+DataList zeigt nur Index, Zeit und die Messgroesse aus GetMeasureMode();
+Die Vorschau folgt derselben Auswahl. Der Detaildialog zeigt alle vier
+Messgroessen U/I/R/P in einer Tabelle mit Schrift 28 und hellgrauen Spaltenkoepfen. MENU/HOME stehen oben.
+Die 50-Sample-Seitenablage und vollstaendige Messhistorie bleiben erhalten.
+Graph-/Navigationstests inklusive aller vier Measure-Modi erfolgreich.
+
+
+## Ereignisse und Fehlerton – 01.12.2026
+
+SystemClass besitzt einen eigenen, begrenzten Ereignisring (`EventLog`) mit
+64 Code-/Laufzeit-Einträgen, getrennt von der Messhistorie. Core 0 schreibt und
+liest ihn synchron; GUI hält keine vollständige Kopie. Texte und Schweregrade
+stehen im zentralen Katalog `EventLog.h`, dokumentiert in Messages.md.
+MENU > Event Log zeigt Laufzeit, Code und Text sowie Newer/Older und Clear.
+Informationen, Warnungen und Fehler werden im Ring gespeichert und mit
+INFO/WARN/ERROR gekennzeichnet. Es gibt keinen Info-Filter. Die Liste verwendet das
+GDClass-Tabellenraster wie DataList, acht Zeilen mit Laufzeit/Code/Typ/Text in Schrift 28 (36 Pixel Zeilenhoehe).
+Clear verändert weder die Laufzeit noch den ausstehenden SCPI-Fehler.
+
+SCPI protokolliert jeden Fehler, bewahrt für SYST:ERR? aber weiter nur den ersten
+ausstehenden Fehler. Neue Fehler beantragen auf Core 0 einen nicht blockierenden
+80-ms-Beep, maximal einmal pro Sekunde. Lesen/Löschen erzeugt keinen weiteren
+Fehler-Beep. Error beep lässt sich im Event Log unabhängig von KeyClick
+abschalten (Laufzeitschalter, nach Reset ON). Details und Meldungsliste: Messages.md.
+
 ## Communication / LOCAL und REMOTE – 01.12.2026
 
 Netzwerkkonfiguration: DHCP ist der Default. MENU > Communication > Configure
@@ -312,7 +341,7 @@ Grafik-Frame-Steuerung: GDClass.BeginFrame prueft den EVE-Coprozessorstatus, bev
 
 ### Beeper-Zeitsteuerung (2026-11-22)
 - Der aktive Beeper an GP9 wird weiterhin Ã¼ber einen statischen GPIO-Pegel angesteuert (keine tone-Frequenzerzeugung).
-- BeeperClass verwendet mbed::Timeout zum Abschalten per Interrupt; die Hauptschleife muss keinen Update-Aufruf mehr ausfÃ¼hren. Klick: 20 ms, Fehler: 80 ms.
+- BeeperClass verwendet mbed::Timeout zum Abschalten per Interrupt; die Hauptschleife muss keinen Update-Aufruf mehr ausfÃ¼hren. Klick: 10 ms (Nutzerentscheidung 01.12.2026), Fehler: 80 ms.
 - Ein neuer Beep startet seine Laufzeit neu. Stop und Beep(0) lÃ¶schen den Timer und schalten sofort aus. Timer-Neustart und Stop sind gegen den Interrupt geschÃ¼tzt; der Callback schreibt nur den bereits initialisierten GPIO und den Aktivzustand.
 - GUI-/SPI-Zeichenzeiten verlÃ¤ngern den Ton nicht mehr durch ausbleibendes Polling. Lange global gesperrte Interrupts kÃ¶nnen die Abschaltung weiterhin verzÃ¶gern.
 

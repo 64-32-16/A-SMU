@@ -46,6 +46,13 @@ Sollwertänderungen gesperrt; gültige Abfragen bleiben möglich.
 
 ## Zeilenabschluss, Antworten und Fehler
 
+Fehler werden zusätzlich mit Laufzeit und Code im zentralen Event Log angezeigt.
+Jeder Fehler wird protokolliert, unabhängig vom ersten ausstehenden SCPI-Fehler.
+Neue Fehler erzeugen bei eingeschaltetem Error beep maximal einmal pro Sekunde
+einen 80-ms-Ton. SYST:ERR? und Clear im Event Log löschen jeweils nur ihren
+eigenen Speicher. Eine überlange Zeile erzeugt -222 und wird bis LF verworfen.
+Meldungskatalog und Bedienung stehen in Messages.md.
+
 Der Parser akzeptiert LF und CRLF. Einzelnes CR beendet keinen Befehl.
 Abfragen liefern eine LF-beendete Antwort, erfolgreiche Schreibbefehle keine.
 Auch abgelehnte Abfragen liefern keine direkte Antwort: danach SYST:ERR? senden.

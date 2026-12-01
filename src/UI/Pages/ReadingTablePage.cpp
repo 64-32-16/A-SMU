@@ -2,15 +2,17 @@
 #include "../Core/DisplayFormat.h"
 #include "../Core/GDClass.h"
 #include "../Core/Theme.h"
+#include "MenuPageStyle.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 namespace {
-constexpr int tableX=12,tableY=176,rowH=30,previewX=448,previewY=56,previewW=328,previewH=68;
-const int16_t columns[]={0,66,174,318,462,606,768};
+constexpr int tableX=12,tableY=136,rowH=Theme::TableRowHeight,previewX=448,previewY=64,previewW=328,previewH=36;
+const int16_t columns[]={0,180,420,768};
 const char* names[]={"Voltage","Current","Power","Resistance"};
 const char* units[]={"V","A","W","Ohm"};
-void Text(int x,int y,const char* text,uint32_t color=0xF2F2F2,uint8_t font=26,uint16_t options=0)
+const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
+void Text(int x,int y,const char* text,uint32_t color=Theme::ToolbarText,uint8_t font=Theme::FontTable,uint16_t options=0)
 {GD.ColorRGB(color);GD.cmd_text(x,y,font,options,text);}
 }
 ReadingTablePage::ReadingTablePage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h),_system(&System)
@@ -40,9 +42,9 @@ void ReadingTablePage::Layout()
         if(_popup==2) {Configure(9,"Active Buffer",160,170,480,58);_buttons[9].SetBackgroundColor(Theme::SourceBlue);}
         return;
     }
-    Configure(0,"MENU",8,52,80,36);Configure(1,"HOME",96,52,80,36);
-    Configure(2,"Active Buffer",192,52,232,36);
-    Configure(3,"Previous",8,432,100);Configure(4,"Next",116,432,92);
+    Configure(0,"MENU",584,8,96,40);Configure(1,"HOME",688,8,96,40);
+    Configure(2,"Active Buffer",20,64,240,36);
+    Configure(3,"Prev",8,432,100);Configure(4,"Next",116,432,92);
     Configure(5,_table.IsHeld()?"LIVE":"HOLD",216,432,108);
     Configure(6,"First",608,432,80);Configure(7,"Last",696,432,96);
     _buttons[3].SetEnabled(_table.Offset()>0);_buttons[6].SetEnabled(_table.Offset()>0);
@@ -72,39 +74,36 @@ void ReadingTablePage::Draw()
     if(!IsVisible()) return;
     if(_popup) {DrawPopup();return;}
     _table.Refresh(_system->Buffer);Layout();
-    GD.DrawSolidRoundedRect(8,4,784,40,0,Theme::TabInactive);
-    Text(20,10,"READING TABLE",Theme::ToolbarText,29);
+    MenuPageStyle::Header("READING TABLE");
     char text[64];snprintf(text,sizeof(text),"%s | %s | %u",_system->GetBackendText(),_table.IsHeld()?"HOLD":"LIVE",_table.Count());
-    Text(780,24,text,_table.IsHeld()?0xFF80DC:Theme::ToolbarText,26,OPT_RIGHTX|OPT_CENTERY);
-    Text(16,106,"Time since buffer start [s]",Theme::SourceBlue,26);
+    Text(560,30,_table.PageUnavailable()?"Page expired":text,
+        _table.PageUnavailable()?Theme::FocusYellow:_table.IsHeld()?0xFF80DC:Theme::ToolbarText,Theme::FontTable,OPT_RIGHTX|OPT_CENTERY);
     DrawPreview();DrawRows();
-    if(_table.PageUnavailable()) Text(16,130,"Page expired - select LIVE",0xFFAA40,26);
     if(_table.Count()) snprintf(text,sizeof(text),"%u-%u / %u",_table.Offset()+1,
         static_cast<unsigned>(_table.Offset()+ReadingTableState::Rows<_table.Count()?_table.Offset()+ReadingTableState::Rows:_table.Count()),_table.Count());
     else snprintf(text,sizeof(text),"0 / 0");
-    Text(464,451,text,Theme::ToolbarText,26,OPT_CENTER);
+    Text(464,451,text,Theme::ToolbarText,Theme::FontTable,OPT_CENTER);
     Panel::Draw();
 }
 void ReadingTablePage::DrawRows()
 {
-    const char* headers[]={"Index","Time [s]","Voltage","Current","Power","Resistance"};
-    for(unsigned i=0;i<6;++i) Text(tableX+columns[i]+6,148,headers[i],Theme::ToolbarText,26);
+    const auto quantity=SelectedQuantity();
+    const char* headers[]={"Index","Time [s]",names[quantity]};
+    for(unsigned i=0;i<3;++i) Text(tableX+columns[i]+6,108,headers[i],Theme::ListHeaderText,Theme::FontTable);
     const int selected=_table.Selected();
     if(selected>=_table.Offset() && selected<_table.Offset()+ReadingTableState::Rows)
         GD.DrawSolidRoundedRect(tableX+1,tableY+(selected-_table.Offset())*rowH+1,766,rowH-2,0,0x28152A);
-    GD.DrawTableGrid(tableX,tableY,rowH,ReadingTableState::Rows,columns,6,0x505050);
+    GD.DrawTableGrid(tableX,tableY,rowH,ReadingTableState::Rows,columns,3,0x505050);
     if(!_table.Count()) {Text(400,290,"Buffer empty",Theme::ToolbarText,28,OPT_CENTER);return;}
     for(unsigned row=0;row<ReadingTableState::Rows;++row) {
         const uint16_t index=_table.Offset()+row;if(index>=_table.Count()) break;
         const int y=tableY+row*rowH+rowH/2;const uint32_t color=index==selected?0xFF80DC:Theme::ToolbarText;
         char text[40];DisplayFormat::FormatUnsigned(_table.Index(index),text,sizeof(text));
-        if(strlen(text)>8) snprintf(text,sizeof(text),"%.3g",static_cast<double>(_table.Index(index)));
-        Text(tableX+columns[1]-6,y,text,color,strlen(text)>7?24:26,OPT_RIGHTX|OPT_CENTERY);
-        Time(_table.TimeMs(index),text,sizeof(text));Text(tableX+columns[2]-6,y,text,color,26,OPT_RIGHTX|OPT_CENTERY);
-        for(unsigned q=0;q<4;++q) {
-            Value(_table.Sample(index),static_cast<GraphState::Quantity>(q),text,sizeof(text));
-            Text(tableX+columns[q+3]-6,y,text,color,26,OPT_RIGHTX|OPT_CENTERY);
-        }
+        if(strlen(text)>10) snprintf(text,sizeof(text),"%.4g",static_cast<double>(_table.Index(index)));
+        Text(tableX+columns[1]-6,y,text,color,Theme::FontTable,OPT_RIGHTX|OPT_CENTERY);
+        Time(_table.TimeMs(index),text,sizeof(text));Text(tableX+columns[2]-6,y,text,color,Theme::FontTable,OPT_RIGHTX|OPT_CENTERY);
+        Value(_table.Sample(index),quantity,text,sizeof(text));
+        Text(tableX+columns[3]-6,y,text,index==selected?color:colors[quantity],Theme::FontTable,OPT_RIGHTX|OPT_CENTERY);
     }
     const int height=ReadingTableState::Rows*rowH;
     GD.DrawSolidRoundedRect(787,tableY,5,height,0,0x303030);
@@ -112,16 +111,20 @@ void ReadingTablePage::DrawRows()
     const int top=_table.LastOffset()?(_table.Offset()*(height-thumb))/_table.LastOffset():0;
     GD.DrawSolidRoundedRect(787,tableY+top,5,thumb,0,Theme::TabActive);
 }
+GraphState::Quantity ReadingTablePage::SelectedQuantity() const {
+    switch(_system->GetMeasureMode()) {
+        case MeasureMode::Voltage:return GraphState::Voltage;
+        case MeasureMode::Current:return GraphState::Current;
+        case MeasureMode::Power:return GraphState::Power;
+        case MeasureMode::Resistance:return GraphState::Resistance;
+    }
+    return GraphState::Voltage;
+}
 void ReadingTablePage::DrawPreview()
 {
     GD.DrawPlotGrid(previewX,previewY,previewW,previewH,4,2,0x303030);
     GraphState state;state.scrolling=false;state.hasOrigin=true;state.timeOrigin=_table.Origin();
-    switch(_system->GetMeasureMode()) {
-        case MeasureMode::Voltage:state.selected=GraphState::Voltage;break;
-        case MeasureMode::Current:state.selected=GraphState::Current;break;
-        case MeasureMode::Power:state.selected=GraphState::Power;break;
-        case MeasureMode::Resistance:state.selected=GraphState::Resistance;break;
-    }
+    state.selected=SelectedQuantity();
     // The preview spans only the cached page, matching SelectTime's mapping.
     state.X().automatic=false;
     if(_table.CachedCount()) {
@@ -133,14 +136,12 @@ void ReadingTablePage::DrawPreview()
     state.Resolve(_table.CachedSamples());
     const GraphState::Trace trace{&state,_table.CachedSamples(),state.selected};
     const auto style=_system->GetGraphSettings().style;
-    GD.DrawPlotTrace(previewX,previewY,previewW,previewH,trace.Source(_table.CachedCount()),state.X(),state.y[state.selected],0x40FF60,style!=GraphStyle::Points,style!=GraphStyle::Lines);
+    GD.DrawPlotTrace(previewX,previewY,previewW,previewH,trace.Source(_table.CachedCount()),state.X(),state.y[state.selected],colors[state.selected],style!=GraphStyle::Points,style!=GraphStyle::Lines);
     if(_table.Selected()>=0) {
         const double position=(_table.TimeMs(_table.Selected())/1000.0-state.X().start)/(state.X().division*10);
         const int marker=previewX+position*previewW;
         GD.DrawSolidRoundedRect(marker,previewY,2,previewH,0,0xFF80DC);
     }
-    char caption[40];snprintf(caption,sizeof(caption),"%s | %u readings",names[state.selected],_table.CachedCount());
-    Text(previewX,130,caption,Theme::SourceBlue,26);
 }
 int ReadingTablePage::RowAt(int x,int y) const
 {
@@ -188,18 +189,27 @@ void ReadingTablePage::DrawPopup()
     GD.DrawCapturedBackdrop();GD.DrawModalWindow(0,0,800,480,100,25,600,430,Theme::PopupBackdrop,Theme::PopupBorder,Theme::PopupBackground);
     if(_popup==2) {
         Text(400,53,"SELECT BUFFER",Theme::HeaderText,Theme::FontPopupTitle,OPT_CENTERX);
-        Text(146,270,"Only the active measurement buffer exists.",Theme::ToolbarText,26);
+        Text(146,270,"Active buffer only",Theme::ToolbarText,Theme::FontTable);
     } else {
         const auto index=static_cast<uint16_t>(_table.Selected());char text[80];
         char indexText[21];DisplayFormat::FormatUnsigned(_table.Index(index),indexText,sizeof(indexText));
         snprintf(text,sizeof(text),"READING %s",indexText);
         Text(400,53,text,Theme::HeaderText,Theme::FontPopupTitle,OPT_CENTERX);
-        Text(146,110,"Time [s]:",Theme::SourceBlue,28);Time(_table.TimeMs(index),text,sizeof(text));Text(328,110,text,Theme::ValueGreen,28);
-        for(unsigned q=0;q<4;++q) {
-            Text(146,158+q*42,names[q],Theme::SourceBlue,28);
-            Value(_table.Sample(index),static_cast<GraphState::Quantity>(q),text,sizeof(text));Text(328,158+q*42,text,Theme::ValueGreen,28);
+        Text(146,100,"Time [s]:",Theme::SourceBlue,Theme::FontTable);
+        Time(_table.TimeMs(index),text,sizeof(text));Text(648,100,text,Theme::ToolbarText,Theme::FontTable,OPT_RIGHTX);
+        Text(152,136,"Quantity",Theme::ListHeaderText,Theme::FontTable);
+        Text(648,136,"Value",Theme::ListHeaderText,Theme::FontTable,OPT_RIGHTX);
+        const int16_t offsets[]={0,200,508};
+        const GraphState::Quantity quantities[]={GraphState::Voltage,GraphState::Current,GraphState::Resistance,GraphState::Power};
+        GD.DrawTableGrid(146,168,Theme::TableRowHeight,4,offsets,2,0x505050);
+        for(unsigned row=0;row<4;++row) {
+            const auto quantity=quantities[row];
+            const int centerY=168+row*Theme::TableRowHeight+Theme::TableRowHeight/2;
+            Text(152,centerY,names[quantity],Theme::ToolbarText,Theme::FontTable,OPT_CENTERY);
+            Value(_table.Sample(index),quantity,text,sizeof(text));
+            Text(648,centerY,text,colors[quantity],Theme::FontTable,OPT_RIGHTX|OPT_CENTERY);
         }
-        Text(146,322,"Held page; acquisition continues.",Theme::ToolbarText,26);
+        Text(146,322,"Held page; acquisition continues.",Theme::ToolbarText,Theme::FontTable);
     }
     Panel::Draw();
 }

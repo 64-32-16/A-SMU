@@ -19,6 +19,7 @@
 #include "UI/Pages/SweepPage.h"
 #include "UI/Pages/InfoPage.h"
 #include "UI/Pages/CommunicationPage.h"
+#include "UI/Pages/EventLogPage.h"
 #include "UI/Pages/MeasureSettingsPage.h"
 #include "UI/Pages/SourceSettingsPage.h"
 #include "UI/Pages/SystemSettingsPage.h"
@@ -179,6 +180,7 @@ SweepPage sweepPage(0,0,800,480);
 MenuPage menuPage(0, 0, 800, 480);
 InfoPage infoPage(0,0,800,480);
 CommunicationPage communicationPage(0,0,800,480);
+EventLogPage eventLogPage(0,0,800,480);
 SourceSettingsPage sourceSettingsPage(0,0,800,480);
 MeasureSettingsPage measureSettingsPage(0,0,800,480);
 SystemSettingsPage systemSettingsPage(0,0,800,480);
@@ -214,6 +216,7 @@ void UpdateCaptionFromMode()
 
 void ShowMainPage()
 {
+    eventLogPage.SetVisible(false);
     communicationPage.SetVisible(false);
     sweepPage.SetVisible(false);
     triggerPage.SetVisible(false);
@@ -322,6 +325,8 @@ void OpenCommunicationPage(Button*) {
     ShowMainPage();mainPage.SetVisible(false);communicationPage.Open();
 }
 void BackFromCommunication(Button*) {communicationPage.SetVisible(false);menuPage.Open();}
+void OpenEventLogPage(Button*) {ShowMainPage();mainPage.SetVisible(false);eventLogPage.Open();}
+void BackFromEventLog(Button*) {eventLogPage.SetVisible(false);menuPage.Open();}
 void OpenSystemSettingsPage(Button*) {
     sourceSettingsPage.SetVisible(false);
     infoPage.SetVisible(false);
@@ -499,7 +504,11 @@ void setup()
     Beeper.SetClickAllowed([](){return System.GetUserInterfaceSettings().keyClick;});
 
     System.Reset();
+    System.LogEvent(EventCode::Started);
+    if(ethernetBeginTimedOut) System.LogEvent(EventCode::NetworkStartTimeout);
+    if(ethernetRuntimeTimedOut) System.LogEvent(EventCode::NetworkRuntimeTimeout);
     System.BeginPersistentSettings(settingsStorage);
+    if(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error) System.LogEvent(EventCode::SettingsFailed);
     Serial.println(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Loaded?
         "Settings loaded from EEPROM":System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error?
         "ERROR: settings storage unavailable":"Settings defaults (empty/invalid EEPROM)");
@@ -527,6 +536,10 @@ void setup()
     sourceSettingsPage.SetOnSetting(EditSourceSetting);
     menuPage.SetOnInfo(OpenInfoPage);
     menuPage.SetOnCommunication(OpenCommunicationPage);
+    menuPage.SetOnEventLog(OpenEventLogPage);
+    eventLogPage.SetSystem(&System);
+    eventLogPage.SetOnBack(BackFromEventLog);
+    eventLogPage.SetOnHome(OpenMainPage);
     communicationPage.SetSystem(&System);
     communicationPage.SetOnBack(BackFromCommunication);
     communicationPage.SetOnHome(OpenMainPage);
@@ -584,6 +597,7 @@ void setup()
     root.AddChild(&sweepPage);
     root.AddChild(&infoPage);
     root.AddChild(&communicationPage);
+    root.AddChild(&eventLogPage);
     root.AddChild(&sourceSettingsPage);
     root.AddChild(&measureSettingsPage);
     root.AddChild(&systemSettingsPage);
@@ -610,7 +624,10 @@ void setup()
     if(workerStarted) {
         System.SetAcquisition(&acquisition);
         Serial.println("Core 1 acquisition ready");
-    } else Serial.println("ERROR: Core 1 not ready; synchronous simulation fallback");
+    } else {
+        Serial.println("ERROR: Core 1 not ready; synchronous simulation fallback");
+        System.LogEvent(EventCode::AcquisitionFailed);
+    }
     // The display and W5500 have separate CS lines; both run on Core 0.
     ethernetVersion=ReadW5500CommonRegister(0x0039);
     Serial.print("W5500 VERSIONR: 0x");
@@ -680,10 +697,13 @@ void setup()
                 ethernet.setDefault();
                 scpiServer.begin();
                 Serial.println("SCPI TCP listening on port 5025");
+                System.LogEvent(EventCode::NetworkReady);
             }
         }
     }
     Serial.println("Setup done");
+    if(!ethernetDetected && !W5500_DIAGNOSTIC_ONLY && !ethernetBeginTimedOut && !ethernetRuntimeTimedOut)
+        System.LogEvent(EventCode::NetworkFailed);
 }
 
 void loop()
@@ -700,13 +720,19 @@ void loop()
         sys_check_timeouts();
     }
     ServiceScpiTcp();
-    System.SetScpiClientConnected(scpiClient && scpiClient.connected());
+    const bool clientConnected=scpiClient && scpiClient.connected();
+    if(clientConnected!=System.IsRemoteConnected())
+        System.LogEvent(clientConnected?EventCode::ClientConnected:EventCode::ClientDisconnected);
+    System.SetScpiClientConnected(clientConnected);
+    if(System.ConsumeErrorBeep(millis())) Beeper.Error();
     static uint32_t lastCommunicationUpdate=0;
     if(millis()-lastCommunicationUpdate>=250) {
         lastCommunicationUpdate=millis();
         CommunicationStatus status=System.GetCommunicationStatus();
         status.initialized=ethernetDetected;
         status.linkOn=ethernetDetected && ethernet.linkStatus()==LinkON;
+        if(status.linkOn!=System.GetCommunicationStatus().linkOn)
+            System.LogEvent(status.linkOn?EventCode::LinkOn:EventCode::LinkOff);
         status.listening=ethernetDetected && !W5500_NETWORK_DIAGNOSTIC;
         const IPAddress ip=ethernetDetected?ethernet.localIP():IPAddress(0,0,0,0);
         if(ip!=IPAddress(0,0,0,0))
@@ -778,6 +804,7 @@ void loop()
         Serial.print("W5500 IP: ");
         Serial.println(ethernet.localIP());
         ethernetAddressReported=true;
+        System.LogEvent(EventCode::IpAssigned);
     }
     UI_TIMING_REPORT();
     UI_TIMED(System, System.Execute());
@@ -860,8 +887,10 @@ void loop()
         const auto previousStorageStatus=System.GetSettingsStorageStatus();
         if(System.ServicePersistentSettings(millis())) Serial.println("Settings saved to EEPROM");
         else if(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error &&
-                previousStorageStatus!=SettingsPersistence::Status::Error)
+                previousStorageStatus!=SettingsPersistence::Status::Error) {
             Serial.println("ERROR: settings save failed; retry pending");
+            System.LogEvent(EventCode::SettingsFailed);
+        }
     }
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
     static uint32_t appliedNetworkGeneration=0;
@@ -873,7 +902,9 @@ void loop()
         watchdog_hw->scratch[0]=W5500_BEGIN_WATCHDOG_MARKER;
         watchdog_enable(2500,true);
         scpiClient.stop(0);scpiClient=WiFiClient();scpiServer.end();
-        scpiLine.Reset();scpiReplyLength=0;System.SetScpiClientConnected(false);
+        scpiLine.Reset();scpiReplyLength=0;
+        if(System.IsRemoteConnected()) System.LogEvent(EventCode::ClientDisconnected);
+        System.SetScpiClientConnected(false);
         if(ethernetDetected) ethernet.end();
         ethernetDetected=false;ethernetAddressReported=false;
         ResetW5500IfConnected();
@@ -885,6 +916,7 @@ void loop()
             watchdog_hw->scratch[0]=W5500_RUNTIME_WATCHDOG_MARKER;watchdog_enable(2500,true);
         }
         Serial.println(ethernetDetected?"Network settings applied":"Network restart failed");
+        System.LogEvent(ethernetDetected?EventCode::NetworkApplied:EventCode::NetworkFailed);
         return; // Re-enter with a guard matching the new interface state.
     }
     if ((now - lastFrameMs) < FRAME_TIME_MS) return;

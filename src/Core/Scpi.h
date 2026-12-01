@@ -10,9 +10,9 @@ public:
     static constexpr size_t ReplyCapacity=96;
     // Returns true only for a query; reply always contains its terminating LF.
     bool Execute(const char* line,char* reply,size_t capacity);
+    void InputOverflow() {Error(EventCode::DataOutOfRange);}
 private:
-    void Error(int code,const char* message);
+    void Error(EventCode code);
     SystemClass& _system;
-    int _error=0;
-    const char* _errorText="No error";
+    EventCode _error=EventCode::None;
 };

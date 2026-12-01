@@ -25,6 +25,7 @@ private:
     void DrawRows();
     void DrawPreview();
     void DrawPopup();
+    GraphState::Quantity SelectedQuantity() const;
     int RowAt(int x,int y) const;
     bool InPreview(int x,int y) const;
     static void Value(const BufferSample& sample,GraphState::Quantity quantity,char* text,size_t size);

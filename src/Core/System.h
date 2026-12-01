@@ -6,6 +6,7 @@
 #include "SettingsPersistence.h"
 #include "GraphSettings.h"
 #include "NetworkSettings.h"
+#include "EventLog.h"
 #include "Histogram.h"
 #include "MeasurementSettings.h"
 #include "UserInterfaceSettings.h"
@@ -93,6 +94,21 @@ struct CommunicationStatus {
 class SystemClass
 {
 public:
+    static constexpr uint32_t ErrorBeepIntervalMs=1000;
+    const EventLog& GetEventLog() const {return _eventLog;}
+    void ClearEventLog() {_eventLog.Clear();}
+    void LogEvent(EventCode code) {
+        _eventLog.Add(code,millis());
+        if(GetEventDefinition(code).severity==EventSeverity::Error && _errorBeepEnabled) _errorBeepPending=true;
+    }
+    bool IsErrorBeepEnabled() const {return _errorBeepEnabled;}
+    void SetErrorBeepEnabled(bool enabled) {_errorBeepEnabled=enabled;if(!enabled) _errorBeepPending=false;}
+    bool ConsumeErrorBeep(uint32_t now) {
+        _eventLog.ObserveTime(now);
+        const bool requested=_errorBeepPending;_errorBeepPending=false;
+        if(!requested || !_errorBeepEnabled || (_hasErrorBeep && uint32_t(now-_lastErrorBeepMs)<ErrorBeepIntervalMs)) return false;
+        _hasErrorBeep=true;_lastErrorBeepMs=now;return true;
+    }
     static constexpr uint16_t ScpiTcpPort=5025;
     const NetworkSettings& GetNetworkSettings() const {return _networkSettings;}
     const NetworkSettings& GetNetworkDraft() const {return _networkDraft;}
@@ -286,6 +302,9 @@ private:
 private:
     SettingsPersistence _settingsPersistence;
     CommunicationStatus _communication;
+    EventLog _eventLog;
+    bool _errorBeepEnabled=true,_errorBeepPending=false,_hasErrorBeep=false;
+    uint32_t _lastErrorBeepMs=0;
     NetworkSettings _networkSettings,_networkDraft;
     uint32_t _networkGeneration=0;
     UserInterfaceSettings _uiSettings;

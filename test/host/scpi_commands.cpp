@@ -57,4 +57,38 @@ int main() {
     assert(!scpi.Execute("SOUR:FUNC CURR",reply,sizeof(reply)) && system.GetSourceMode()==SourceMode::Voltage);
     assert(scpi.Execute("SYST:ERR?",reply,sizeof(reply)) && !strcmp(reply,"-221,\"Settings conflict\"\n"));
     system.AbortSweep();
+    // Event history wraps independently of the single pending SCPI error.
+    EventLog history;
+    history.Add(EventCode::Started,0);assert(history.Count()==1);history.Clear();
+    for(size_t i=0;i<EventLog::Capacity+3;++i) history.Add(EventCode::LinkOff,uint32_t(i*1000));
+    assert(history.Count()==EventLog::Capacity && history.Newest(0)->seconds==EventLog::Capacity+2);
+    assert(history.Newest(EventLog::Capacity-1)->seconds==3 && !history.Newest(EventLog::Capacity));
+    history.Clear();assert(history.Count()==0 && !history.Newest(0));
+    history.Add(EventCode::LinkOff,uint32_t((EventLog::Capacity+4)*1000));
+    assert(history.Newest(0)->seconds==EventLog::Capacity+4); // Clear retains clock
+    history.Reset();history.ObserveTime(0xfffffff0u);history.Add(EventCode::LinkOff,0x3f0u);
+    assert(history.Newest(0)->seconds==uint32_t((uint64_t(0xfffffff0u)+1024)/1000));
+    const uint64_t savedNow=FakePicoTime::Now();FakePicoTime::Now()=1000000;
+    SystemClass events;Scpi eventScpi(events);ScpiLine eventLine(eventScpi);
+    events.SetKeyClick(false);
+    assert(!eventScpi.Execute("BOGUS",reply,sizeof(reply)));
+    assert(events.GetEventLog().Count()==1 && events.GetEventLog().Newest(0)->seconds==1);
+    assert(events.ConsumeErrorBeep(millis())); // independent of KeyClick
+    FakePicoTime::Advance(100);
+    assert(!eventScpi.Execute("SOUR:FUNC INVALID",reply,sizeof(reply)));
+    assert(events.GetEventLog().Count()==2 && !events.ConsumeErrorBeep(millis()));
+    assert(eventScpi.Execute("SYST:ERR?",reply,sizeof(reply)) && !strcmp(reply,"-113,\"Undefined header\"\n"));
+    assert(events.GetEventLog().Count()==2 && !events.ConsumeErrorBeep(millis()));
+    assert(!eventScpi.Execute("BOGUS",reply,sizeof(reply)));
+    events.ClearEventLog();assert(events.GetEventLog().Count()==0);
+    assert(eventScpi.Execute("SYST:ERR?",reply,sizeof(reply)) && !strcmp(reply,"-113,\"Undefined header\"\n"));
+    events.ConsumeErrorBeep(millis());FakePicoTime::Advance(SystemClass::ErrorBeepIntervalMs);
+    assert(!eventScpi.Execute("BOGUS",reply,sizeof(reply)) && events.ConsumeErrorBeep(millis()));
+    events.SetErrorBeepEnabled(false);assert(!eventScpi.Execute("BOGUS",reply,sizeof(reply)));
+    assert(!events.ConsumeErrorBeep(millis()));
+    events.ClearEventLog();
+    for(size_t i=0;i<Scpi::LineCapacity+10;++i) eventLine.Feed('X',reply,sizeof(reply));
+    eventLine.Feed('\n',reply,sizeof(reply));
+    assert(events.GetEventLog().Count()==1 && events.GetEventLog().Newest(0)->code==EventCode::DataOutOfRange);
+    FakePicoTime::Now()=savedNow;
 }

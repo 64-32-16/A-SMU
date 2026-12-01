@@ -39,7 +39,7 @@ void GDClass::DrawSolidRoundedRect(int16_t,int16_t,int16_t,int16_t,uint16_t,uint
 void GDClass::DrawRoundedGradientRect(int16_t,int16_t,int16_t,int16_t,uint16_t,uint32_t,uint32_t) {++customButtons;}
 void GDClass::DrawTabShape(int16_t,int16_t,int16_t,int16_t,uint16_t,uint32_t) {}
 static unsigned tableDraws=0;
-void GDClass::DrawTableGrid(int16_t,int16_t,int16_t,uint16_t rows,const int16_t*,uint8_t columns,uint32_t) {assert(rows==8 && columns==6);++tableDraws;}
+void GDClass::DrawTableGrid(int16_t,int16_t,int16_t,uint16_t rows,const int16_t*,uint8_t columns,uint32_t) {assert((rows==ReadingTableState::Rows && columns==3) || (rows==4 && columns==2));++tableDraws;}
 static unsigned barDraws=0;
 void GDClass::DrawHistogramBars(int16_t,int16_t,int16_t,int16_t,const uint16_t*,uint16_t count,uint16_t maximum,uint32_t) {assert(count>=3 && count<=66 && maximum>0);++barDraws;}
 void GDClass::DrawPlotGrid(int16_t,int16_t,int16_t,int16_t,uint8_t,uint8_t,uint32_t) {}
@@ -1047,15 +1047,28 @@ int main()
     for(unsigned i=0;i<20;++i) readings.Buffer.AddSample(10000+i*100,i,i?0.1f:0);
     ReadingTablePage tablePage(0,0,800,480);tablePage.SetSystem(&readings);tablePage.SetOnHome(Home);tablePage.SetOnBack(Back);
     tablePage.Open();tablePage.Draw();assert(tableDraws>0 && tablePage.GetTable().Offset()==12);
+    const MeasureMode tableModes[]={MeasureMode::Voltage,MeasureMode::Current,MeasureMode::Power,MeasureMode::Resistance};
+    const char* tableNames[]={"Voltage","Current","Power","Resistance"};
+    const uint32_t tableColors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
+    for(unsigned mode=0;mode<4;++mode) {
+        readings.SetMeasureMode(tableModes[mode]);texts.clear();tablePage.Draw();
+        for(unsigned q=0;q<4;++q)
+            assert((std::find(texts.begin(),texts.end(),tableNames[q])!=texts.end())==(q==mode));
+        assert(lastTraceColor==tableColors[mode]);
+    }
+    readings.SetMeasureMode(MeasureMode::Voltage);
+
     auto tpress=[&](unsigned id) {Tap(tablePage,tablePage.GetChild(id));tablePage.Draw();};
     tpress(3);assert(tablePage.GetTable().IsHeld() && tablePage.GetTable().Offset()==4);
     readings.Buffer.AddSample(12000,100,0.1f);tablePage.Draw();assert(tablePage.GetTable().Count()==20);
     tpress(6);assert(tablePage.GetTable().Offset()==0);
-    tablePage.TouchStart(200,190);readings.Buffer.Reset();tablePage.Draw();tablePage.TouchEnd(200,190);tablePage.Draw();
+    readings.SetMeasureMode(MeasureMode::Resistance);
+    tablePage.TouchStart(200,150);readings.Buffer.Reset();tablePage.Draw();tablePage.TouchEnd(200,150);tablePage.Draw();
     assert(tablePage.GetChild(8)->IsVisible() && tablePage.GetTable().Selected()==0);
+    for(const char* name:tableNames) assert(std::find(texts.begin(),texts.end(),name)!=texts.end());
     assert(std::find(texts.begin(),texts.end(),"--")!=texts.end());
     const unsigned beforeTableHome=homeCalls;tablePage.TouchStart(120,65);tablePage.TouchEnd(120,65);assert(homeCalls==beforeTableHome);
-    tpress(8);tablePage.SetVisible(false);tablePage.Open();assert(tablePage.GetTable().Count()==20 && tablePage.GetTable().IsHeld());
+    tpress(8);readings.SetMeasureMode(MeasureMode::Voltage);tablePage.SetVisible(false);tablePage.Open();assert(tablePage.GetTable().Count()==20 && tablePage.GetTable().IsHeld());
     tpress(5);assert(tablePage.GetTable().Count()==0 && !tablePage.GetTable().IsHeld());
     for(unsigned i=0;i<20;++i) readings.Buffer.AddSample(30000+i*100,i,0.1f);
     tablePage.Draw();tablePage.TouchStart(448,80);tablePage.TouchEnd(448,80);tablePage.Draw();
@@ -1067,12 +1080,12 @@ int main()
     readings.Buffer.Reset();for(unsigned i=0;i<120;++i) readings.Buffer.AddSample(700000+i*100,i,0.1f);
     tpress(5);assert(tablePage.GetTable().CachedCount()==50 && tablePage.GetTable().Offset()==112);
     assert(lastPoints.size()==50);Near(lastPoints.front().x,7);Near(lastPoints.back().x,11.9);
-    tablePage.TouchStart(200,190);readings.ClearMeasurementBuffer();tablePage.TouchEnd(200,190);tablePage.Draw();
+    tablePage.TouchStart(200,150);readings.ClearMeasurementBuffer();tablePage.TouchEnd(200,150);tablePage.Draw();
     assert(tablePage.GetTable().Selected()==112 && tablePage.GetChild(8)->IsVisible());
     Near(tablePage.GetTable().Sample(112).Voltage,112);
     tpress(8);texts.clear();tpress(6);
     assert(tablePage.GetTable().PageUnavailable() && tablePage.GetTable().Offset()==112);
-    assert(std::find(texts.begin(),texts.end(),"Page expired - select LIVE")!=texts.end());
+    assert(std::find(texts.begin(),texts.end(),"Page expired")!=texts.end());
     tpress(5);assert(tablePage.GetTable().Count()==0 && tablePage.GetTable().CachedCount()==0);
 
 

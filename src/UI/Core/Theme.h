@@ -25,6 +25,9 @@ public:
     static constexpr int16_t ToolbarHeight = 60;
     static constexpr uint32_t ToolbarButtonText = ToolbarText;
     static constexpr uint32_t StatusMuted = 0x45525E;
+    static constexpr uint32_t ListHeaderText = 0xB0B0B0;
+    static constexpr uint8_t FontTable = 28;
+    static constexpr int16_t TableRowHeight = 36;
     static constexpr uint32_t ErrorText = 0xFF000E;
 
     static constexpr uint32_t MeasureLabel = 0x3FCF72;

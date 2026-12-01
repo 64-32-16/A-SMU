@@ -10,6 +10,7 @@
 #include "UI/Panels/MeasurePanel.h"
 #include "UI/Pages/InfoPage.h"
 #include "UI/Pages/CommunicationPage.h"
+#include "UI/Pages/EventLogPage.h"
 #include "UI/Pages/SourceSettingsPage.h"
 #include "UI/Panels/SourceModePopup.h"
 #include "UI/Panels/NumberPadPopup.h"
@@ -30,12 +31,14 @@ public:
 static std::vector<std::string> texts;
 static uint16_t lastOptions;
 static unsigned customDraws=0;
+static unsigned tableGrids=0;
 GDClass GD;
 BeeperClass Beeper;
 BeeperClass::BeeperClass() {}
 void BeeperClass::Click() {}
 void BeeperClass::Error() {}
 void GDClass::ColorRGB(uint32_t) {}
+void GDClass::DrawTableGrid(int16_t,int16_t,int16_t,uint16_t,const int16_t*,uint8_t,uint32_t) {++tableGrids;}
 void GDClass::ColorA(byte) {}
 void GDClass::DrawSlider(int16_t,int16_t,int16_t,int16_t,unsigned,uint32_t,uint32_t,uint32_t) {}
 void GDClass::RequestBackdropCapture() {}
@@ -77,6 +80,8 @@ static unsigned homeCalls = 0;
 static void Home(Button*) { ++homeCalls; }
 static unsigned communicationCalls=0;
 static void Communication(Button*) {++communicationCalls;}
+static unsigned eventLogCalls=0;
+static void OpenEvents(Button*) {++eventLogCalls;}
 
 int main()
 {
@@ -358,5 +363,24 @@ int main()
     assert(System.GetSweepSettings().start==1 && System.GetVoltageSourceValue()==homeVoltage);
     Tap(sweep,sweep.GetChild(6));assert(sweep.GetChild(10)->IsVisible());
     Tap(sweep,sweep.GetChild(9));assert(!System.IsSweepRunning()); // modal blocks start
-    puts("PASS: 14 routes and trigger controls, BACK/HOME, hidden groups, bounds, uniform sizes, press feedback, cancelled click");
+    page.Open();page.SetOnEventLog(OpenEvents);Tap(page,page.GetChild(2+5*5));assert(eventLogCalls==1);
+    SystemClass eventSystem;EventLogPage eventPage(0,0,800,480);eventPage.SetSystem(&eventSystem);
+    eventPage.SetOnBack(Home);eventPage.SetOnHome(Home);eventPage.Open();
+    texts.clear();eventPage.Draw();assert(Has("EVENT LOG") && Has("No events") && tableGrids>0);
+    assert(!eventPage.GetChild(2)->IsEnabled());
+    eventSystem.LogEvent(EventCode::Started);texts.clear();eventPage.Draw();
+    assert(Has("INFO") && Has("System started"));
+    eventSystem.ClearEventLog();
+    for(unsigned i=0;i<EventLogPage::Rows+1;++i) eventSystem.LogEvent(EventCode::LinkOff);
+    eventSystem.LogEvent(EventCode::UndefinedHeader);
+    texts.clear();eventPage.Draw();assert(Has("Undefined header") && Has("-113") && Has("Ethernet link OFF"));
+    assert(eventPage.GetChild(4)->IsEnabled());Tap(eventPage,eventPage.GetChild(4));
+    texts.clear();eventPage.Draw();assert(!Has("Undefined header") && eventPage.GetChild(3)->IsEnabled());
+    Tap(eventPage,eventPage.GetChild(3));
+    Tap(eventPage,eventPage.GetChild(5));assert(!eventSystem.IsErrorBeepEnabled());
+    Tap(eventPage,eventPage.GetChild(2));assert(eventSystem.GetEventLog().Count()==0);
+    texts.clear();eventPage.Draw();assert(Has("No events"));
+    const unsigned beforeEventNavigation=homeCalls;
+    Tap(eventPage,eventPage.GetChild(0));Tap(eventPage,eventPage.GetChild(1));assert(homeCalls==beforeEventNavigation+2);
+    puts("PASS: menu routes, communication, event log paging/clear/beep, modal controls and navigation");
 }

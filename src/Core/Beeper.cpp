@@ -74,7 +74,7 @@ void BeeperClass::Beep(uint16_t durationMs)
  */
 void BeeperClass::Click()
 {
-    if(!_clickAllowed || _clickAllowed()) Beep(20);
+    if(!_clickAllowed || _clickAllowed()) Beep(10);
 }
 
 /**

@@ -15,7 +15,7 @@ public:
             return _scpi.Execute(_line,reply,capacity);
         }
         if(_overflow) return false;
-        if(_length+1>=sizeof(_line)) {_overflow=true;_length=0;return false;}
+        if(_length+1>=sizeof(_line)) {_scpi.InputOverflow();_overflow=true;_length=0;return false;}
         _line[_length++]=byte;return false;
     }
     void Reset() {_length=0;_overflow=false;}

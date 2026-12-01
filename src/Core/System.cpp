@@ -35,6 +35,7 @@ SystemClass::SystemClass()
 
 void SystemClass::Reset()
 {
+    _eventLog.Reset();_errorBeepEnabled=true;_errorBeepPending=false;_hasErrorBeep=false;_lastErrorBeepMs=0;
     _communication=CommunicationStatus();
     _networkSettings=NetworkSettings();_networkDraft=_networkSettings;_networkGeneration=0;
     if(_acquisition) {_acquisition->Configure(false,Hardware::Request(),Hardware::SimulationSettings());_acquisition->Clear();}

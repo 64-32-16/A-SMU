@@ -1,5 +1,30 @@
 # A-SMU Style Guide
 
+## Lesbarkeit - Nutzerentscheidung 01.12.2026
+
+Verbindlicher Tabellenstil: Schrift 28, hellgraue Spaltenkoepfe
+(Theme::ListHeaderText) und 36 Pixel Zeilenhoehe. Gilt fuer Event Log und DataList.
+
+- Normale Texte, Tabelleninhalte, Spaltenkoepfe und Statusangaben sollen mindestens
+  EVE-Schrift 28 verwenden. Kleine Schrift 26 oder kleiner nur im Notfall,
+  wenn der Inhalt nach Layoutanpassung nicht sinnvoll lesbar passt.
+- Zuerst mehr Platz, weniger Zeilen, kuerzere Beschriftung oder Umbruch vorsehen;
+  nicht automatisch zur kleinen Schrift wechseln. Diese Vorgabe hat Vorrang vor
+  aelteren Empfehlungen fuer kleine Hinweis-/Tabellenschriften weiter unten.
+- Event Log verwendet Schrift 28 statt 26, acht Zeilen mit 36 Pixel Hoehe.
+  Die Schriftzahlen sind EVE-Fontnummern, keine typografischen Punktgroessen.
+  Weitere bestehende Seiten bei ihrer naechsten Ueberarbeitung anpassen.
+
+
+## Tabellen - 01.12.2026
+
+- Gemeinsame Werte in Theme: FontTable 28, ListHeaderText #B0B0B0,
+  TableRowHeight 36. Kleine Schrift nur im begruendeten Notfall.
+- DataList zeigt Index, Zeit und nur die Messgroesse des aktuellen MeasureMode
+  (U, I, P oder R); die Vorschau folgt derselben Auswahl. Der Detaildialog
+  zeigt alle vier Werte U/I/R/P in einer Tabelle.
+- Vollstaendige U/I-Messdaten und die eine 50-Sample-Seitenablage bleiben erhalten.
+
 ## Verbindliche Vorlage
 
 Stand: 25.11.2026. Nutzerentscheidung: **System Settings** ist die visuelle Vorlage fuer neue und ueberarbeitete MENU-Unterseiten. Info verwendet dieselbe Vorlage. Bestehende andere Seiten werden bei ihrer Ueberarbeitung angeglichen. Diagramme und Tabellen behalten ihren notwendigen Inhaltsaufbau, verwenden aber denselben Seitenkopf und dieselbe Navigation, soweit moeglich.
