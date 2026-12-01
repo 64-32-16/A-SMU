@@ -178,7 +178,6 @@ public:
     const GraphSettings& GetGraphSettings() const { return _graphSettings; }
     bool SetGraphStyle(GraphStyle style);
     bool SetIVGraphStyle(GraphStyle style);
-    void SetIVGraphLog(bool xAxis,bool enabled) { (xAxis?_graphSettings.ivXLog:_graphSettings.ivYLog)=enabled; }
     const HistogramSettings& GetHistogramSettings() const { return _histogramSettings; }
     bool SetHistogramSettings(const HistogramSettings& settings);
     MeasureMode GetMeasureMode() const;

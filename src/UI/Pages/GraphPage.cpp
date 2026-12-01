@@ -3,6 +3,7 @@
 #include "../Core/Theme.h"
 #include "../Core/UiTiming.h"
 #include "../Core/GraphPlot.h"
+#include "MenuPageStyle.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@
 
 namespace
 {
-constexpr int plotX=136,plotY=128,plotW=636,plotH=204;
+constexpr int plotX=136,plotY=128,plotW=636,plotH=240;
 const char* names[]={"Voltage","Current","Power","Resistance"};
 const char* units[]={"V","A","W","Ohm"};
 const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
@@ -71,14 +72,16 @@ void GraphPage::Open(bool iv)
         _initialized=true;
     }
     if(_state.iv!=iv) {const GraphState saved=_state;_state=_otherState;_otherState=saved;}
-    _tabs.SetSelectedIndex(0);_info=0;_multiBlocked=false;_pinching=false;
+    if(iv) _state.AutoScale();
+    _state.cursorMode=GraphState::Off;_state.cursor=0;
+    _tabs.SetSelectedIndex(0);_info=1;_multiBlocked=false;_pinching=false;
     SetVisible(true);ReadBuffer();Layout();
 }
 void GraphPage::ReadBuffer()
 {
     if(_state.iv) {
-        _state.SetLogarithmic(true,_system->GetGraphSettings().ivXLog);
-        _state.SetLogarithmic(false,_system->GetGraphSettings().ivYLog);
+        _state.SetLogarithmic(true,false);
+        _state.SetLogarithmic(false,false);
     }
     _samples=_system->Buffer.View();
     _count=_samples.Count();
@@ -94,14 +97,14 @@ void GraphPage::Layout()
     for(auto& b:_buttons) {b.SetVisible(false);b.SetEnabled(true);b.SetBackgroundColor(Theme::MainButtonBackground);}
     _tabs.SetVisible(true);
     _tabs.SetBounds(8,4,480,44);
-    Configure(4,"AUTO SCALE",650,8,142,36);
-    Configure(5,"MENU",8,52,80,34);Configure(6,"HOME",96,52,80,34);
-    for(unsigned q=0;q<4;++q)
-    {
-        Configure(7+q,names[q],192+q*146,52,138,34);
-        if(_state.iv) _buttons[7+q].SetVisible(false);
-        if(q==_state.selected) _buttons[7+q].SetBackgroundColor(CurveColor(q));
-        if(_state.iv && q!=GraphState::Current) _buttons[7+q].SetEnabled(false);
+    Configure(4,"AUTO SCALE",8,52,168,34);
+    Configure(5,"MENU",584,8,96,40);Configure(6,"HOME",688,8,96,40);
+    MenuPageStyle::Navigation(_buttons[5],_buttons[6],0,0,_buttons[4].GetHeight());
+    if(!_state.iv) {
+        Configure(7,names[_state.selected],192,52,180,34);
+        _buttons[7].SetBackgroundColor(CurveColor(_state.selected));
+        _buttons[7].SetTextColor(Theme::MainButtonText);
+        _buttons[7].SetEnabled(_measurePopup!=nullptr);
     }
     char text[56];
     if(_state.iv && _tabs.GetSelectedIndex()==1) {
@@ -110,36 +113,19 @@ void GraphPage::Layout()
         return;
     }
     if(_state.iv && _tabs.GetSelectedIndex()==2) {
-        char number[32];
-        for(unsigned axis=0;axis<2;++axis) {
-            const auto& range=axis?_state.y[GraphState::Current]:_state.X();
-            const int x=axis?410:24;
-            Configure(15+axis,range.logarithmic?"Logarithmic":"Linear",x,140,350,44);
-            Configure(18+axis,range.automatic?"Range: Auto":"Range: Manual",x,194,350,44);
-            for(unsigned bound=0;bound<2;++bound) {
-                Format(range.ToValue(range.start+(bound?range.division*(axis?GraphState::YDivisions:GraphState::XDivisions):0)),axis?"A":"V",number,sizeof(number));
-                snprintf(text,sizeof(text),"%s: %s",bound?"Max":"Min",number);
-                Configure(11+axis*2+bound,text,x,248+bound*54,350,44);
-            }
-        }
         return;
     }
     if(_tabs.GetSelectedIndex()==0)
     {
-        Configure(24,"SCALE",8,366,94,32);Configure(25,"STATS",108,366,94,32);
-        Configure(26,"CURSOR",208,366,94,32);
+        Configure(25,"STATS",_state.iv?192:384,52,_state.iv?132:108,34);
+        Configure(26,"CURSOR",_state.iv?336:504,52,_state.iv?144:120,34);
         _buttons[24+_info].SetBackgroundColor(Theme::SourceBlue);
-        if(_info==2)
-        {
-            const char* modes[]={"Off","Vert","Horiz","Both"};
-            snprintf(text,sizeof(text),"Mode: %s",modes[_state.cursorMode]);Configure(11,text,310,366,154,32);
-            Configure(12,_state.cursor==0?"Move A":"Move B",472,366,102,32);
-        }
-        // Zoom direction is inferred from the pinch gesture; no mode button.
     }
     else if(_tabs.GetSelectedIndex()==1)
     {
-        Configure(11,_state.IsCurveVisible(_state.selected)?"Remove curve":"Add curve",24,170,196,44);
+        const int second=AdditionalQuantity();
+        snprintf(text,sizeof(text),"Second curve: %s",second<0?"None":names[second]);
+        Configure(11,text,24,170,350,44);_buttons[11].SetEnabled(_measurePopup!=nullptr);
         Configure(12,"Line",24,248,130,44);Configure(13,"Points",166,248,130,44);Configure(14,"Both",308,248,130,44);
         _buttons[12+static_cast<unsigned>(_state.iv?_system->GetGraphSettings().ivStyle:_system->GetGraphSettings().style)].SetBackgroundColor(Theme::SourceBlue);
         Configure(17,"Clear measurement buffer",448,326,322,44);
@@ -164,19 +150,15 @@ void GraphPage::Format(double value,const char* unit,char* text,size_t size)
 void GraphPage::Action(unsigned id)
 {
     if(id<4) return;
-    else if(id==4) {_state.AutoScale();ReadBuffer();if(_state.iv) {_state.X().automatic=false;_state.y[GraphState::Current].automatic=false;}}
-    else if(id>=7 && id<=10) {
-        _state.selected=static_cast<GraphState::Quantity>(id-7);
-        // Data is the explicit Add/Remove editor. Elsewhere selecting a
-        // quantity must display that quantity, not only relabel the Y axis.
-        if(!_state.iv && _tabs.GetSelectedIndex()!=1) {
-            unsigned visible=0;
-            for(unsigned q=0;q<4;++q) if(_state.enabled[q]) ++visible;
-            if(visible<=1) for(auto& enabled:_state.enabled) enabled=false;
-            _state.enabled[_state.selected]=true;
-        }
+    else if(id==4) {_state.AutoScale();ReadBuffer();}
+    else if(id==7 && !_state.iv && _measurePopup) {
+        _measurePopup->OpenForSelection(ReadQuantity,SelectQuantity,this);
     }
-    else if(id>=24 && id<=26) {_info=id-24;}
+    else if(id>=24 && id<=26) {
+        const unsigned selected=id-24;
+        _info=selected==2 && _info!=2?2:1;
+        _state.cursor=0;_state.cursorMode=_info==2?GraphState::Cross:GraphState::Off;
+    }
     else if(_tabs.GetSelectedIndex()==0 && id==11) {_state.cursorMode=static_cast<GraphState::CursorMode>((_state.cursorMode+1)%4);}
     else if(_tabs.GetSelectedIndex()==0 && id==12) {_state.cursor=1-_state.cursor;}
     else if(_tabs.GetSelectedIndex()==1)
@@ -184,7 +166,7 @@ void GraphPage::Action(unsigned id)
         if(id==11)
         {
             if(_state.iv) _state.ivEnabled=!_state.ivEnabled;
-            else _state.enabled[_state.selected]=!_state.enabled[_state.selected];
+            else SelectAdditional();
         }
         else if(id>=12 && id<=14) {
             if(_state.iv) _system->SetIVGraphStyle(static_cast<GraphStyle>(id-12));
@@ -194,24 +176,60 @@ void GraphPage::Action(unsigned id)
     }
     else if(_tabs.GetSelectedIndex()==2)
     {
+        if(_state.iv) return;
         if(id>=11 && id<=14) Edit(id-11);
-        else if(_state.iv && (id==15 || id==16)) {
-            const bool xAxis=id==15;const auto& range=xAxis?_state.X():_state.y[GraphState::Current];
-            _system->SetIVGraphLog(xAxis,!range.logarithmic);ReadBuffer();
-        }
-        else if(_state.iv && (id==18 || id==19)) {
-            auto& range=id==18?_state.X():_state.y[GraphState::Current];range.automatic=!range.automatic;
-        }
         else if(id==15 || id==16) {_state.scrolling=id==15;_state.X().automatic=true;}
         else if(id==17) Edit(4);
     }
     Layout();
 }
-bool GraphPage::InPlot(int x,int y) const {return x>=plotX && x<=plotX+plotW && y>=plotY && y<=plotY+plotH;}
+MeasureMode GraphPage::ReadQuantity(void* context) {
+    const auto quantity=static_cast<GraphPage*>(context)->_state.selected;
+    return quantity==GraphState::Current?MeasureMode::Current:quantity==GraphState::Power?MeasureMode::Power:
+        quantity==GraphState::Resistance?MeasureMode::Resistance:MeasureMode::Voltage;
+}
+void GraphPage::SelectQuantity(void* context,MeasureMode mode) {
+    auto* page=static_cast<GraphPage*>(context);
+    const auto old=page->_state.selected;int second=page->AdditionalQuantity();
+    page->_state.selected=mode==MeasureMode::Current?GraphState::Current:mode==MeasureMode::Power?GraphState::Power:
+        mode==MeasureMode::Resistance?GraphState::Resistance:GraphState::Voltage;
+    if(second==page->_state.selected) second=old; // Swap, preserving the pair.
+    for(auto& enabled:page->_state.enabled) enabled=false;
+    page->_state.enabled[page->_state.selected]=true;
+    if(second>=0 && second!=page->_state.selected) page->_state.enabled[second]=true;
+    page->ReadBuffer();page->Layout();
+}
+int GraphPage::AdditionalQuantity() const {
+    for(unsigned q=0;q<4;++q) if(q!=_state.selected && _state.enabled[q]) return q;
+    return -1;
+}
+void GraphPage::SelectAdditional() {
+    if(_measurePopup) _measurePopup->OpenForAdditionalSelection(ReadAdditional,SetAdditional,ClearAdditional,
+        this,AdditionalQuantity()>=0,ReadQuantity(this));
+}
+MeasureMode GraphPage::ReadAdditional(void* context) {
+    const int second=static_cast<GraphPage*>(context)->AdditionalQuantity();
+    return second==GraphState::Current?MeasureMode::Current:second==GraphState::Power?MeasureMode::Power:
+        second==GraphState::Resistance?MeasureMode::Resistance:MeasureMode::Voltage;
+}
+void GraphPage::SetAdditional(void* context,MeasureMode mode) {
+    auto* page=static_cast<GraphPage*>(context);
+    const unsigned q=mode==MeasureMode::Current?GraphState::Current:mode==MeasureMode::Power?GraphState::Power:
+        mode==MeasureMode::Resistance?GraphState::Resistance:GraphState::Voltage;
+    for(unsigned n=0;n<4;++n) page->_state.enabled[n]=n==page->_state.selected || n==q;
+    page->ReadBuffer();page->Layout();
+}
+void GraphPage::ClearAdditional(void* context) {
+    auto* page=static_cast<GraphPage*>(context);
+    for(unsigned n=0;n<4;++n) page->_state.enabled[n]=n==page->_state.selected;
+    page->ReadBuffer();page->Layout();
+}
+int GraphPage::PlotHeight() const {return plotH;}
+bool GraphPage::InPlot(int x,int y) const {return x>=plotX && x<=plotX+plotW && y>=plotY && y<=plotY+PlotHeight();}
 void GraphPage::MoveCursor(int x,int y)
 {
     const double nx=fmax(0,fmin(1,(x-plotX)/static_cast<double>(plotW)));
-    const double ny=fmax(0,fmin(1,1-(y-plotY)/static_cast<double>(plotH)));
+    const double ny=fmax(0,fmin(1,1-(y-plotY)/static_cast<double>(PlotHeight())));
     if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) _state.cursorX[_state.cursor]=nx;
     if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) _state.cursorY[_state.cursor]=ny;
 }
@@ -222,6 +240,7 @@ double GraphPage::PinchDistance(const TouchFrame& frame) const
 }
 bool GraphPage::HandleMultiTouch(const TouchFrame& frame,bool allowStart)
 {
+    if(_measurePopup && _measurePopup->IsOpen()) return false;
     if(!_multiBlocked && (!allowStart || !IsVisible() || frame.count<2)) return false;
     if(!_multiBlocked)
     {
@@ -237,7 +256,7 @@ bool GraphPage::HandleMultiTouch(const TouchFrame& frame,bool allowStart)
             _pinching=_pinchDistance>=16;
             _pinchIds[0]=a.id;_pinchIds[1]=b.id;
             _pinchX=((a.x+b.x)*0.5-plotX)/plotW;
-            _pinchY=1-((a.y+b.y)*0.5-plotY)/plotH;
+            _pinchY=1-((a.y+b.y)*0.5-plotY)/PlotHeight();
         }
     }
     else if(frame.count!=2 || frame.points[0].id!=_pinchIds[0] || frame.points[1].id!=_pinchIds[1])
@@ -268,6 +287,7 @@ bool GraphPage::HandleMultiTouch(const TouchFrame& frame,bool allowStart)
 }
 void GraphPage::TouchStart(int16_t x,int16_t y)
 {
+    if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
     if(_editing>=0) {_editor.TouchStart(x,y);return;}
     _drag=_tabs.GetSelectedIndex()==0 && InPlot(x,y);_lastX=x;_lastY=y;
@@ -276,17 +296,19 @@ void GraphPage::TouchStart(int16_t x,int16_t y)
 }
 void GraphPage::TouchMove(int16_t x,int16_t y)
 {
+    if(_measurePopup && _measurePopup->IsOpen()) return;
     if(_editing>=0) {_editor.TouchMove(x,y);return;}
     if(_drag)
     {
         if(_info==2 && _state.cursorMode!=GraphState::Off) MoveCursor(x,y);
-        else if(x!=_lastX || y!=_lastY) _state.Pan((x-_lastX)/static_cast<double>(plotW),(y-_lastY)/static_cast<double>(plotH));
+        else if(x!=_lastX || y!=_lastY) _state.Pan((x-_lastX)/static_cast<double>(plotW),(y-_lastY)/static_cast<double>(PlotHeight()));
         _lastX=x;_lastY=y;
     }
     else Panel::TouchMove(x,y);
 }
 void GraphPage::TouchEnd(int16_t x,int16_t y)
 {
+    if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
     if(_editing>=0)
     {
@@ -341,8 +363,14 @@ void GraphPage::Draw()
         DrawEditor();return;
     }
     ReadBuffer();Layout();
-    char status[64];snprintf(status,sizeof(status),"%s %u",_system->GetBackendText(),_count);
-    Text(500,17,status,Theme::ToolbarText,28);
+    char status[64];
+    if(_state.iv) {
+        snprintf(status,sizeof(status),"%s | Buffer: %u",_system->GetBackendText(),_count);
+        Text(784,69,status,Theme::ToolbarText,28,OPT_RIGHTX|OPT_CENTERY);
+    } else {
+        snprintf(status,sizeof(status),"%s %u",_system->GetBackendText(),_count);
+        Text(784,69,status,Theme::ToolbarText,28,OPT_RIGHTX|OPT_CENTERY);
+    }
     GD.SaveContext();GD.VertexFormat(0);GD.ColorRGB(Theme::TabActive);GD.LineWidth(32);
     GD.Begin(LINES);GD.Vertex2f(8,46);GD.Vertex2f(792,46);GD.RestoreContext();
     _editor.SetVisible(false);
@@ -379,86 +407,57 @@ void GraphPage::DrawGraph()
 {
     // Legend shares each trace's color; [Y] identifies the labeled Y scale.
     Text(4,96,"Y scale:",CurveColor(_state.selected),26);
-    if(!_state.IsCurveVisible(_state.selected))
-        Text(plotX,96,"Selected Y curve hidden - select a visible curve",Theme::FocusYellow,26);
+    if(_state.iv) Text(plotX,96,"I(V) [Y]",CurveColor(_state.selected),28);
     else {
-        unsigned column=0;char legend[32];
-        for(unsigned q=0;q<4;++q) if(_state.IsCurveVisible(q)) {
-            snprintf(legend,sizeof(legend),"%s%s",_state.iv?"I(V)":names[q],q==_state.selected?" [Y]":"");
-            Text(plotX+column*159,96,legend,CurveColor(q),26);++column;
-        }
+        char legend[48];snprintf(legend,sizeof(legend),"%s [Y]",names[_state.selected]);
+        Text(plotX,96,legend,CurveColor(_state.selected),28);
+        const int second=AdditionalQuantity();
+        if(second>=0) Text(plotX+256,96,names[second],colors[second],28);
     }
     const auto& xr=_state.X();
 #if ASMU_UI_TIMING
     UiTiming::PlotWindow(xr.start);
 #endif
-    const GraphPlot::Layout area{plotX,plotY,plotW,plotH,4,14,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText,_state.iv,false};
+    const GraphPlot::Layout area{plotX,plotY,plotW,PlotHeight(),4,14,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText,_state.iv,false};
     const bool any=GraphPlot::Draw(_state,_samples,_system->Buffer,(_state.iv?_system->GetGraphSettings().ivStyle:_system->GetGraphSettings().style),area,colors,
         _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->HasSweepHistory());
     if(!any) Text(360,204,_count?"No visible valid curve":"Buffer empty",0xAAAAAA,26);
     if(_state.cursorMode!=GraphState::Off)
     {
         GD.SaveContext();GD.VertexFormat(0);GD.LineWidth(12);GD.Begin(LINES);
-        for(unsigned c=0;c<2;++c)
-        {
-            GD.ColorRGB(c==0?0xFFFFFF:0xFFAA40);
-            const int x=plotX+_state.cursorX[c]*plotW,y=plotY+(1-_state.cursorY[c])*plotH;
-            if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(x,plotY);GD.Vertex2f(x,plotY+plotH);}
-            if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(plotX,y);GD.Vertex2f(plotX+plotW,y);}
-        }
+        GD.ColorRGB(Theme::GraphCursor);
+        const int x=plotX+_state.cursorX[0]*plotW,y=plotY+(1-_state.cursorY[0])*PlotHeight();
+        if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(x,plotY);GD.Vertex2f(x,plotY+PlotHeight());}
+        if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(plotX,y);GD.Vertex2f(plotX+plotW,y);}
         GD.RestoreContext();
     }
 }
 void GraphPage::DrawInfo()
 {
     char text[160],a[32],b[32],c[32],d[32];const unsigned q=_state.selected;
-    if(_state.iv && _info==0) {
-        unsigned omitted=0;
-        const GraphState::Trace trace{&_state,_samples,GraphState::Current};
-        for(unsigned n=0;n<_count;++n) if(!GraphState::Trace::Read(&trace,n).valid) ++omitted;
-        snprintf(text,sizeof(text),"X: %s / %s | Y: %s / %s",_state.X().logarithmic?"Log":"Linear",_state.X().automatic?"Auto":"Manual",
-                 _state.y[q].logarithmic?"Log":"Linear",_state.y[q].automatic?"Auto":"Manual");Text(12,410,text);
-        snprintf(text,sizeof(text),"Active Buffer: %u | Omitted (invalid / log <= 0): %u",_count,omitted);Text(12,440,text);
+    if(_info==2) {
+        const double voltage=_state.X().start+_state.cursorX[0]*_state.X().division*GraphState::XDivisions;
+        const double current=_state.y[q].start+_state.cursorY[0]*_state.y[q].division*GraphState::YDivisions;
+        if(_state.iv) Format(voltage,"V",a,sizeof(a));else GraphState::FormatTime(voltage,_state.X().division,a,sizeof(a));
+        Format(current,units[q],b,sizeof(b));
+        snprintf(text,sizeof(text),"Cursor X: %s",a);Text(12,410,text,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText);
+        snprintf(text,sizeof(text),"Cursor Y: %s",b);Text(410,410,text,CurveColor(q));
+        Text(12,444,"Touch / drag in the plot to position the cursor.");
+        return;
     }
-    else if(_info==0)
-    {
-        Format(_state.X().division,_state.iv?"V":"s",a,sizeof(a));Format(_state.y[q].division,units[q],b,sizeof(b));
-        snprintf(text,sizeof(text),"%s%s | X: %s / div | Y: %s / div",names[q],_state.IsCurveVisible(q)?"":" (hidden)",a,b);Text(12,410,text);
-        snprintf(text,sizeof(text),"X: %s | Y: %s | %s",_state.X().automatic?"AUTO":"MANUAL",_state.y[q].automatic?"AUTO":"MANUAL",_state.iv?"I(V)":_state.scrolling?"Step scrolling":"Full retained buffer");Text(12,440,text);
-    }
-    else if(_info==1)
-    {
-        const auto stats=_system->Buffer.GetStatistics(static_cast<BufferQuantity>(q));
-        if(!stats.Count) {Text(12,412,"Buffer statistics: no valid samples",Theme::SourceBlue);return;}
-        Format(stats.Minimum,units[q],a,sizeof(a));Format(stats.Maximum,units[q],b,sizeof(b));
-        Format(stats.Average,units[q],c,sizeof(c));Format(stats.StandardDeviation,units[q],d,sizeof(d));
-        Text(12,410,names[q],Theme::SourceBlue);
-        Text(12,440,"N:",Theme::SourceBlue);
-        snprintf(text,sizeof(text),"%u",stats.Count);Text(44,440,text,Theme::MeasureLabel);
-        Text(170,410,"Max:",Theme::SourceBlue);Text(240,410,b,Theme::MeasureLabel);
-        Text(170,440,"Min:",Theme::SourceBlue);Text(240,440,a,Theme::MeasureLabel);
-        Text(490,410,"Avg:",Theme::SourceBlue);Text(560,410,c,Theme::MeasureLabel);
-        Text(490,440,"Std:",Theme::SourceBlue);Text(560,440,d,Theme::MeasureLabel);
-    }
-    else if(_state.cursorMode==GraphState::Off) Text(12,414,"Cursor off. Select a mode, then move A or B in the plot.");
-    else
-    {
-        if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross)
-        {
-            const double x1=_state.X().ToValue(_state.X().start+_state.cursorX[0]*_state.X().division*10);
-            const double x2=_state.X().ToValue(_state.X().start+_state.cursorX[1]*_state.X().division*10);
-            Format(x1,_state.iv?"V":"s",a,sizeof(a));Format(x2,_state.iv?"V":"s",b,sizeof(b));Format(x2-x1,_state.iv?"V":"s",c,sizeof(c));
-            snprintf(text,sizeof(text),"X A: %s | X B: %s | dX: %s",a,b,c);Text(12,410,text);
-        }
-        if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross)
-        {
-            const double y1=_state.y[q].ToValue(_state.y[q].start+_state.cursorY[0]*_state.y[q].division*6);
-            const double y2=_state.y[q].ToValue(_state.y[q].start+_state.cursorY[1]*_state.y[q].division*6);
-            Format(y1,units[q],a,sizeof(a));Format(y2,units[q],b,sizeof(b));Format(y2-y1,units[q],c,sizeof(c));
-            snprintf(text,sizeof(text),"Y A: %s | Y B: %s | dY: %s",a,b,c);Text(12,440,text);
-        }
-    }
+    const auto stats=_system->Buffer.GetStatistics(static_cast<BufferQuantity>(q));
+    if(!stats.Count) {Text(12,412,"Buffer statistics: no valid samples",Theme::SourceBlue);return;}
+    Format(stats.Minimum,units[q],a,sizeof(a));Format(stats.Maximum,units[q],b,sizeof(b));
+    Format(stats.Average,units[q],c,sizeof(c));Format(stats.StandardDeviation,units[q],d,sizeof(d));
+    Text(12,410,names[q],Theme::SourceBlue);
+    Text(12,440,"N:",Theme::SourceBlue);
+    snprintf(text,sizeof(text),"%u",stats.Count);Text(44,440,text,Theme::MeasureLabel);
+    Text(170,410,"Max:",Theme::SourceBlue);Text(240,410,b,Theme::MeasureLabel);
+    Text(170,440,"Min:",Theme::SourceBlue);Text(240,440,a,Theme::MeasureLabel);
+    Text(490,410,"Avg:",Theme::SourceBlue);Text(560,410,c,Theme::MeasureLabel);
+    Text(490,440,"Std:",Theme::SourceBlue);Text(560,440,d,Theme::MeasureLabel);
 }
+
 void GraphPage::DrawSettings()
 {
     if(_state.iv) {
@@ -468,13 +467,20 @@ void GraphPage::DrawSettings()
             Text(24,238,"Y-Axis:",Theme::SourceBlue);Text(300,238,"Measured Current [A]",Theme::MeasurementCurrent);
             Text(24,288,"Trace style:",Theme::SourceBlue);
             Text(24,410,"Measured U/I pairs in acquisition order.");
-            Text(24,446,"Shared live buffer; no additional measurement storage.",Theme::ToolbarText,26);
+            Text(24,446,"Shared measurement buffer.");
         } else {
             Text(24,108,"X: Voltage [V]",Theme::MeasurementVoltage);
             Text(410,108,"Y: Current [A]",Theme::MeasurementCurrent);
-            Text(24,374,"AUTO SCALE fits once; Range Auto follows new data.",Theme::ToolbarText,26);
-            Text(24,408,"Log: values <= 0 omitted; gaps are not connected.",Theme::ToolbarText,26);
-            Text(24,442,"Pan / zoom switches to Manual. Tap Min / Max to edit.",Theme::ToolbarText,26);
+            Text(24,158,"Linear axis");Text(410,158,"Linear axis");
+            char text[64],low[24],high[24];
+            const auto& x=_state.X();const auto& y=_state.y[GraphState::Current];
+            Format(x.start,"V",low,sizeof(low));Format(x.start+x.division*GraphState::XDivisions,"V",high,sizeof(high));
+            snprintf(text,sizeof(text),"%s to %s",low,high);Text(24,208,text);
+            Format(y.start,"A",low,sizeof(low));Format(y.start+y.division*GraphState::YDivisions,"A",high,sizeof(high));
+            snprintf(text,sizeof(text),"%s to %s",low,high);Text(410,208,text);
+            Text(24,294,"AUTO SCALE fits all valid U/I pairs.");
+            Text(24,338,"New sweeps start with automatic scaling.");
+            Text(24,382,"Pan / zoom to inspect; AUTO SCALE to reset.");
         }
         return;
     }
@@ -482,14 +488,10 @@ void GraphPage::DrawSettings()
     if(_tabs.GetSelectedIndex()==1)
     {
         Text(24,112,"Data source: Active Buffer (timestamped measurements)",Theme::SourceBlue,27);
-        Text(24,142,"Select a quantity here, then use Add / Remove.");
-        char visible[100];
-        if(_state.iv) snprintf(visible,sizeof(visible),"Visible: %s",_state.ivEnabled?"I(V)":"none");
-        else snprintf(visible,sizeof(visible),"Visible: %s %s %s %s",_state.enabled[0]?"V":"",_state.enabled[1]?"I":"",_state.enabled[2]?"P":"",_state.enabled[3]?"R":"");
-        Text(252,182,visible);
+        Text(24,142,"Select the main and optional second measurement.");
         Text(24,222,"Display style:");Text(24,300,"X-Axis: Time");
-        Text(24,402,"Separate Y scales; [Y] in the graph legend marks the axis.");
-        Text(24,438,"Remove keeps data. Clear empties the measurement buffer.");
+        Text(24,402,"Separate Y scales; [Y] marks the main axis.");
+        Text(24,438,"At most two curves. None hides only the second curve.");
     }
     else if(_tabs.GetSelectedIndex()==2)
     {

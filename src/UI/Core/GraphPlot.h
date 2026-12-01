@@ -38,7 +38,9 @@ inline bool Draw(const GraphState& state,BufferView samples,const BufferClass& b
     bool any=false;
     const uint16_t count=samples.Count();
     const unsigned firstIndex=buffer.GetTotalSamples()-count;
-    for(unsigned q=0;q<4;++q) {
+    // Draw the main quantity last so its trace stays on top at intersections.
+    for(unsigned index=0;index<4;++index) {
+        const unsigned q=(state.selected+1+index)%4;
         if(!state.IsCurveVisible(q)) continue;
         const GraphState::Trace trace{&state,samples,static_cast<GraphState::Quantity>(q)};
         const PlotEverySecondSource reduced{trace.Source(count),static_cast<uint8_t>(firstIndex&1)};

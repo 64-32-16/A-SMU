@@ -1,5 +1,81 @@
 # A-SMU System Rules
 
+## Graph-Zoom-Korrektur - 01.12.2026
+
+Ausgeblendete Messgroessen duerfen den Zoom der sichtbaren Kurve nicht
+blockieren. Zoom transformiert/prueft nur sichtbare Y-Achsen und die aktuelle
+Achse; bei reinem X-Zoom bleiben Y-Skalierungen erhalten. Sehr kleine,
+automatisch ermittelte Teilungen werden nicht pauschal bei 1e-12 abgelehnt:
+gueltig sind positive endliche Teilungen mit unterscheidbaren Achsengrenzen.
+Regression: Spannungskurve mit winziger ungenutzter Leistungsachse sowie
+Zoom auf die winzige Leistungsachse selbst und Zoom nach Dialogschliessen.
+
+
+## Zeitgraph: gemeinsames Design und Messgroessenauswahl - 01.12.2026
+
+MENU > Graph verwendet wie der U/I-Graph 240 Pixel Plothoehe, obere Werkzeuge,
+Statistik als Default, einen einzelnen Cursor in Ocker (Theme::GraphCursor)
+und Backend/Pufferanzahl in der Werkzeugzeile. Cursor X zeigt Zeit, Cursor Y
+zeigt die ausgewaehlte Messgroesse. Der untere SCALE-Button entfaellt; der
+Scale-Tab und die bisherigen Zeitfenster-/Achsenfunktionen bleiben vorhanden.
+Dies ersetzt die vorherige Zeitgraph-Darstellung mit zwei Cursorn.
+
+Ein einzelner Messgroessenbutton zeigt die aktuelle Graph-Auswahl und oeffnet
+auf allen Tabs den vorhandenen gemeinsamen MeasureModePopup. Der Dialog liest
+die Auswahl ueber einen Provider direkt aus GraphState und schreibt sie ueber
+einen Callback zurueck; es gibt keine zweite Dialog- oder Setting-Kopie.
+Graph-Auswahl veraendert weder SourceMode noch den globalen MeasureMode.
+Beim normalen Graph-Umschalten wird die gewaehlte Kurve sichtbar; im Data-Tab
+bleibt Add/Remove die ausdrueckliche Steuerung fuer mehrere Kurven.
+Cancel behaelt die Auswahl. Navigation, Pan/Zoom und Cursorbewegung bleiben
+waehrend des modalen Dialogs gesperrt. Derselbe Dialog wird fuer Main wieder
+im normalen SystemClass-Modus geoeffnet. Messpuffer und 50-Sample-Cache bleiben
+unveraendert.
+
+
+## U/I-Graph: obere Werkzeuge und Einzelcursor - 01.12.2026
+
+AUTO SCALE, STATS und CURSOR stehen in einer Zeile oben. Der untere SCALE-
+Button entfaellt; Achseninformationen bleiben im Scale-Tab. STATS/CURSOR lassen
+sich umschalten; Standard ist immer Statistik. CURSOR ausschalten kehrt
+zur Statistik zurueck. Der U/I-Plot ist 240 statt 204 Pixel
+hoch; Darstellung, Touchbereich, Cursorposition und Gesten verwenden dieselbe
+Hoehe. Die Zeitgraph-Ansicht behaelt ihre bisherige Geometrie und zwei Cursor.
+
+CURSOR aktiviert genau ein Fadenkreuz mit X/Y. Tippen oder Ziehen positioniert
+es im Plot; darunter stehen Cursor X in Volt und Cursor Y in Ampere. Es gibt
+im U/I-Graph weder A/B-Umschaltung noch Vert/Horiz/Both-Moduswahl. STATS zeigt
+stattdessen die bisherigen Stromstatistiken. Das Bewegen des Cursors verschiebt
+keine Achsen und schaltet Autoskalierung nicht ab. Es entstehen keine neuen
+Messpuffer; alle Werte werden aus dem bestehenden Zustand abgeleitet.
+
+
+## U/I-Graph vereinfacht - 01.12.2026
+
+- Nur lineare Achsen: X = gemessene Spannung, Y = gemessener Strom.
+- Logarithmusauswahl, Auto/Manual-Umschalter und Min/Max-Eingaberegler entfallen
+  im U/I-Graph. Scale zeigt lineare Achsen und die aktuellen Grenzen als Text.
+- AUTO SCALE bleibt aktiv und passt beide Achsen fortlaufend an alle gueltigen
+  U/I-Paare im vorhandenen Messpuffer an, auch wenn erst ein Sweep-Punkt vorliegt.
+- Neuer Sweep / Pufferreset und erneutes Oeffnen der U/I-Ansicht aktivieren die
+  automatische Skalierung. Ein alter manueller U/I-Ausschnitt bleibt nicht stehen.
+- Pan/Zoom erlaubt weiterhin eine temporaere Detailansicht; AUTO SCALE aktiviert
+  die Automatik wieder. Zeitgraph-Einstellungen bleiben davon getrennt.
+- Line/Points/Both bleiben als Darstellungsauswahl erhalten; keine zweite
+  Erfassung, keine weitere Messhistorie und keine zusaetzlichen Sample-Kopien.
+
+Ursache der bisherigen Bedienprobleme: AUTO SCALE setzte die U/I-Achsen nach
+Einpassen wieder auf manuell, auch bei unvollstaendigem Sweep. Ein Pufferreset
+setzte vorher nur die Zeitachse zurueck. Jetzt werden U/I-Achsen bei neuer
+Puffergeneration wieder automatisch; lineare Achsen werden aus derselben Menge
+vollstaendiger, gueltiger U/I-Paare berechnet, ohne Y an altem X auszuschneiden.
+Diese Regel ersetzt die aeltere Aussage zum Erhalt manueller I-V-Achsen bei Clear.
+
+Hosttests: wiederholte Sweep-Historien mit wechselnden Groessenordnungen und
+Vorzeichen, AUTO SCALE am ersten Punkt, identische Wiederholungs-Redraws,
+Pan/Zoom gefolgt von neuem Puffer und simulierte Dioden-Sweeps.
+
+
 ## Tabellenstil - 01.12.2026
 
 Event Log und DataList verwenden Theme::FontTable (28), hellgraue
@@ -661,3 +737,49 @@ Resetbeschaltung: RSTn mit Pull-up nach 3,3 V (etwa 10 kΩ, sofern nicht bereits
 Der W5500 an U181 erhält `MOSI`, `SCLK`, `MISO`, `CS` und `INT` über die oben genannten Netze sowie 3,3 V und DGND. W5500 und Display teilen SPI1, haben aber getrennte CS-Leitungen (GP22 bzw. GP17). Die Zugriffe benötigen SPI-Transaktionen und gegenseitige Absicherung auf Core 0, siehe `SharedSpiW5500.h` und den verifizierten LAN-Test in `SCPI.md`.
 
 Hardwaretest 01.12.2026 nach Aktivierung von GP28 und Upload: Initialisierung und Empfang funktionieren. Beim ersten Start nach Hardware-Reset blieb DHCP ohne Wiederholung hängen (TX-Zähler 1). Deshalb bearbeitet Core 0 neben `handlePackets()` auch `sys_check_timeouts()` alle 20 ms unter der Ethernet-Kontextsperre. Nach erneutem Upload erhielt das Board per DHCP `192.168.178.24`; fünf von fünf Pings erfolgreich (2–11 ms), ARP mit MAC `66:07:E3:4F:69:22`. SCPI bleibt im Netzwerk-Diagnosemodus deaktiviert. Reset-Pulsform wurde nicht mit einem Oszilloskop gemessen.
+
+
+## Direct vector baseline - 2026-12-01
+
+User decision: first measure a simple direct-vector renderer without a graphics cache or software bitmap fallback. This supersedes the older bitmap rendering descriptions above. GDClass streams screen-space coordinates from the sole measurement BufferView into FT813 LINE_STRIP / POINTS commands. The 25,600-byte raster/vertex scratch buffer and bitmap-cache metadata have been removed. No curve vertices are retained between passes or frames; no measurement history is copied.
+
+A first streaming pass counts the exact clipped vertices and strips. Once preceding widgets finish, the renderer checks REG_CMD_DL plus curve commands plus the caller's remaining-UI reserve against 8192 bytes. A fitting curve is streamed in a second pass (separate lines/points passes for Both style). No samples are reduced beyond the established live-display selection; sweep/manual traces retain every sample. Rejected curves are omitted as a whole; the renderer reports rejected and dlneed in timing diagnostics and displays a warning when the remaining budget permits it. There is no automatic bitmap fallback or silent point truncation. Multiple full curves may exceed the display-list budget.
+
+Timing: plot_prepare measures axis preparation; plot_vector measures the counting/coordinate pass; plot_commands measures direct command output including its streamed coordinate calculation and FIFO waits. draw measures the complete page draw; dlmax is the completed display-list high-water mark. plot_raster and plot_upload remain zero. These timings do not isolate pure SPI transfer time from coordinate calculation during direct output. Overlay draws reserve additional space for their controls.
+
+Previous prototype baseline, 1000 sweep readings and U/I curves: about 380 ms redraw (48 ms axes, two 35 ms vector attempts, two 66 ms rasterizations, two 61 ms bitmap uploads). Touch input/dispatch itself was below 1 ms. The same 1000-point hardware scenario must be repeated after upload because restarting clears the history.
+
+Validation of direct-vector baseline: host graph suite passed, including streamed coordinates, clipping/gaps, points-only output, full-capacity traces, manual-trigger/sweep selection and navigation/gesture regressions. Pico build and upload succeeded. Static RAM: 128244 / 262144 bytes (48.9%), down from 154604 bytes with the bitmap cache. Prototype timing capture: tmp/logs/graph-direct-runtime.log.
+
+Prototype measurement after direct-vector upload (1000 sweep points, runtime log UI ms about 114599-121297): page draw about 135-178 ms; axis preparation about 50 ms; preflight about 29.5 ms per curve; an accepted curve output pass about 44.8 ms including streamed coordinate calculation. Raster and bitmap-upload timings are zero. Curves were rejected by the display-list guard; reported dlneed reached 13000 bytes including remaining-UI reserve. This is not a successful full two-curve rendering benchmark: some frames rendered one curve, others rejected both. No further point reduction, caching or axis optimization was added. Ethernet remained INIT OK during capture; COM6 was closed after reading.
+
+
+## Current graph renderer: separate L1 layers, no DMA - 2026-12-01
+
+User-approved replacement for the direct-vector experiment above: render every supplied point into a separate transparent one-bit image for each visible curve. One shared 25,600-byte CPU raster work buffer is reused sequentially. Sweep/manual traces preserve all measurement points; the established live-display selection is unchanged. No second measurement history, vertex cache or retained curve cache. Four plot slots per bank, two alternating display-RAM banks below the modal snapshot at 0x40000, retain the previous frame until swap; handles 16-19 stay separate from modal/font handles. Curve color and SRC_ALPHA transparency are applied by EVE.
+
+GDClass uploads each bitmap with one blocking SDK SPI block write after the three-byte RAM_G address header. No DMA and no per-byte transfer loop. Fully inside line segments bypass floating-point clipping; crossing segments and invalid-reading gaps retain clipping/break behavior. Geometry and pixel precision otherwise remain unchanged.
+
+Display and touch request 8 MHz SPI mode 0 inside explicit Core-0 SPI access scopes, under the existing Ethernet exclusion guard. The EVE SDK initialization clock is restored to the same target. W5500 transactions retain 4 MHz and their own CS/settings. Runtime timing prints spi_hz from the actual hardware divider (nominal request may round down). Transfers remain blocking in this first version; DMA and graphics caching are deferred.
+
+Pico build: static RAM 153840 / 262144 bytes (58.7%). Host regressions include raster clipping/gaps, extreme ranges, full-capacity point consumption, final endpoint, memory bounds and scratch-buffer clearing on reuse.
+
+Prototype verification after upload: timing reports spi_hz=8000000 at frame entry, with interleaved W5500 activity. Ethernet INIT OK, DHCP 192.168.178.24; a TCP SCPI *IDN? query returned A-SMU,A-SMU,0,0.1. Idle Home draw about 3.4 ms. This idle timing is not a full-history bitmap benchmark; the 1000-point U/I sweep comparison requires a new acquisition after restart. Runtime capture: tmp/logs/graph-bitmap-runtime.log.
+
+
+## Menu Graph: at most two curves - 2026-12-01
+
+Menu -> Graph now has one main measurement and one optional additional measurement, selected through the existing shared MeasureModePopup instance. On first open, the main quantity follows the current measurement mode and the additional curve defaults to None. It is enabled only by an explicit choice in DATA. Confirmed layout: the colored main-measurement selector stays next to AUTO SCALE; the optional second curve is selected only through the existing Data button. The graph itself shows colored text legends. AUTO SCALE, main measurement, STATS, CURSOR and SIM/buffer count remain on the toolbar; navigation stays top right. Data offers the same second-curve choice instead of arbitrary Add/Remove.
+
+The optional dialog offers Voltage, Current, Power, Resistance and None. The current main quantity is disabled there, preventing duplicate curves. Selecting another additional quantity replaces the previous one; None hides it without clearing measurements. Main-quantity changes preserve the additional curve; selecting the existing additional quantity swaps their roles. At most two curves are enabled. The main trace is drawn last, owns the labeled Y axis, statistics and cursor units. Each trace retains its own Y scale and stable measurement color.
+
+This remains local Menu Graph presentation state, retained across tabs and Graph/I(V) switching during runtime. It does not change SystemClass measurement mode, output, acquisition or history and is not added to EEPROM. Home retains its single-quantity graph; I(V) retains its single current-versus-voltage trace. The shared measurement-mode dialog resets optional/disabled choices when reopened for the normal Home measurement selector.
+
+Pico build: static RAM 153908 / 262144 bytes (58.7%); no additional sample or bitmap buffer.
+
+Validation: graph host suite passed with optional selection, replacement without a third curve, duplicate exclusion, None, Cancel, primary/secondary swap, Graph/I(V) return, modal input blocking, and normal shared-dialog reset. Pico build and upload succeeded. Prototype startup log: tmp/logs/graph-two-curves-runtime.log. Visual selector/dialog layout still needs confirmation on the physical display.
+
+
+Confirmed Graph layout correction - 2026-12-01: keep the main-measurement selector at (192,52), beside AUTO SCALE, and restore the previous STATS/CURSOR placement. Remove only the additional-curve selector from the plot; its existing selection button is available in DATA. Show both quantities as colored text legends. Main selection remains available directly from Graph; DATA and SCALE continue to use the same main selection. No renderer, acquisition, DMA or caching changes are part of this layout correction.
+
+Touch measurement before this upload, with 1000 retained sweep points and two curves: page draw about 197.7 ms and touch-poll gap about 201 ms. Breakdown: axes 48.0 ms, rasterization 41.1 ms per curve, upload 22.9 ms per curve; remainder about 21.6 ms for statistics/widgets/labels. SPI hardware reports 8000000 Hz. The button placement itself accounts for little of the delay. Log: tmp/logs/graph-two-curves-delay-before.log. This measurement is diagnostic; no further performance optimization was applied without agreeing its scope.

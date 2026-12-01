@@ -273,10 +273,15 @@ public:
     bool DrawPlotTrace(int16_t x,int16_t y,int16_t w,int16_t h,
                        const PlotPointSource& source,const PlotRange& xr,const PlotRange& yr,
                        uint32_t color,bool lines,bool dots,bool preferVectors=false);
-    // Caller reserves room for UI drawn after the curve; disable for overlays.
-    void AllowPlotVectors(bool allow,unsigned reserveBytes) {
-        _allowPlotVectors=allow;_plotVectorReserveBytes=reserveBytes;
-    }
+    // Core 0 only, within the Ethernet exclusion scope. Restores display SPI
+    // settings after W5500 transactions; destruction releases the SPI lock.
+    class SpiAccess {
+    public:
+        SpiAccess();
+        ~SpiAccess();
+        SpiAccess(const SpiAccess&)=delete;
+        SpiAccess& operator=(const SpiAccess&)=delete;
+    };
     void DrawPlotSeries(int16_t x, int16_t y, int16_t w, int16_t h,
                         const PlotPoint* points, uint16_t count,
                         const PlotRange& xRange, const PlotRange& yRange,
@@ -330,8 +335,7 @@ public:
 private:
     uint8_t _backlightDuty=255; // last hardware write, not a user setting
     uint8_t _plotBank=0,_plotSlot=0;
-    bool _allowPlotVectors=false,_frameFailed=false;
-    unsigned _plotVectorReserveBytes=0;
+    bool _frameFailed=false;
     bool _captureRequested=false, _capturePending=false, _backdropReady=false;
 
 };

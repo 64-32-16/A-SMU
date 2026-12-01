@@ -35,6 +35,7 @@ extern bool lastPlotVector;
 struct Geometry {
     double xStart=0;
     unsigned shifts=0,vertices=0,strips=0,outside=0,dlMax=0;
+    unsigned spiHz=0;
     int minX=0,maxX=0,minY=0,maxY=0;
     bool haveWindow=false,haveVertices=false;
 };
@@ -76,9 +77,9 @@ inline void Report() {
         pendingOffset = pendingSize = 0;
         if (Serial) {
             pendingSize = snprintf(pending, sizeof(pending),
-                "UI ms=%lu window=%lu gap>20ms=%lu plot_samples=%u plot_bytes=%u plot_mode=%s x0=%.3f shifts=%u vn=%u vs=%u vx=%d:%d vy=%d:%d outside=%u dlmax=%u; us avg/max/n:",
+                "UI ms=%lu window=%lu gap>20ms=%lu plot_samples=%u plot_bytes=%u plot_mode=%s spi_hz=%u x0=%.3f shifts=%u vn=%u vs=%u vx=%d:%d vy=%d:%d outside=%u dlmax=%u; us avg/max/n:",
                 (unsigned long)now, (unsigned long)window, (unsigned long)gapsOver20ms,
-                lastPlotSamples,lastPlotBytes,lastPlotVector?"vector":"bitmap",
+                lastPlotSamples,lastPlotBytes,lastPlotVector?"vector":"bitmap",geometry.spiHz,
                 geometry.xStart,geometry.shifts,geometry.vertices,geometry.strips,
                 geometry.minX,geometry.maxX,geometry.minY,geometry.maxY,geometry.outside,geometry.dlMax);
             static const char* const names[Count] = {

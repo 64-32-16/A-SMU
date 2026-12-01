@@ -18,6 +18,12 @@ public:
 
     void SetSystem(SystemClass* system);
     void Open();
+    using SelectionReader=MeasureMode (*)(void*);
+    using SelectionHandler=void (*)(void*,MeasureMode);
+    void OpenForSelection(SelectionReader reader,SelectionHandler handler,void* context);
+    using SelectionClearHandler=void (*)(void*);
+    void OpenForAdditionalSelection(SelectionReader reader,SelectionHandler handler,
+        SelectionClearHandler clear,void* context,bool hasSelection,MeasureMode primary);
     void Close();
     bool IsOpen() const;
     void SetOnClose(MeasureModePopupCloseHandler handler);
@@ -41,6 +47,12 @@ private:
 private:
     SystemClass* _system;
     MeasureModePopupCloseHandler _onClose;
+    SelectionReader _selectionReader=nullptr;
+    SelectionHandler _selectionHandler=nullptr;
+    void* _selectionContext=nullptr;
+    SelectionClearHandler _clearSelection=nullptr;
+    bool _selectionEmpty=false;
+    int _excludedMode=-1;
 
     Label _titleLabel;
     Button _currentButton;
@@ -48,6 +60,7 @@ private:
     Button _powerButton;
     Button _resistanceButton;
     Button _cancelButton;
+    Button _noneButton;
 };
 
 #endif

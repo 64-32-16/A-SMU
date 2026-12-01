@@ -2,19 +2,33 @@
 #include "GDClass.h"
 #include "EVE.h"
 #include "PlotRaster.h"
-#include "PlotVector.h"
 #include "UiTiming.h"
 
 namespace
 {
 SPIClassRP2040& displaySpi = SPI1;
-constexpr unsigned plotSlotBytes=25600;
-union PlotScratch {
-    uint8_t pixels[plotSlotBytes];
-    PlotVector::Vertex vertices[plotSlotBytes/sizeof(PlotVector::Vertex)];
-};
-PlotScratch plotScratch;
+constexpr uint32_t displaySpiHz=8000000UL;
+constexpr unsigned plotSlots=4,plotBanks=2;
+constexpr unsigned plotMaxWidth=800,plotMaxHeight=256;
+constexpr unsigned plotSlotBytes=((plotMaxWidth+7)/8)*plotMaxHeight;
+uint8_t plotPixels[plotSlotBytes];
+static_assert(plotSlots*plotBanks*plotSlotBytes<=0x40000,"Plots must not overlap the modal snapshot");
+
+// One contiguous blocking transfer, without DMA or per-byte driver calls.
+void WritePlotBitmap(uint32_t address,const uint8_t* pixels,unsigned bytes) {
+    const uint8_t header[]={static_cast<uint8_t>((address>>16)|0x80),
+                            static_cast<uint8_t>(address>>8),static_cast<uint8_t>(address)};
+    EVE_cs_set();
+    spi_write_blocking(EVE_SPI,header,sizeof(header));
+    spi_write_blocking(EVE_SPI,pixels,bytes);
+    EVE_cs_clear();
 }
+}
+
+GDClass::SpiAccess::SpiAccess() {
+    displaySpi.beginTransaction(SPISettings(displaySpiHz,MSBFIRST,SPI_MODE0));
+}
+GDClass::SpiAccess::~SpiAccess() {displaySpi.endTransaction();}
 
 // EVE_target_Arduino_RP2040.h
 // SPI-Einstellungen T50 Riverdi
@@ -41,10 +55,12 @@ void GDClass::begin(byte p)
     displaySpi.setTX(EVE_MOSI);
     displaySpi.setSCK(EVE_SCK);
     displaySpi.begin();
-    displaySpi.beginTransaction(SPISettings(8000000UL, MSBFIRST, SPI_MODE0));
+    displaySpi.beginTransaction(SPISettings(displaySpiHz, MSBFIRST, SPI_MODE0));
 
     EveStatus = EVE_init();
-    displaySpi.endTransaction();
+    // The EVE SDK initializes the peripheral too; restore the requested clock.
+    spi_set_baudrate(EVE_SPI,displaySpiHz);
+    Serial.print("Display SPI Hz: ");Serial.println(spi_get_baudrate(EVE_SPI));
     Serial.print("EVE init status: ");
     Serial.println(EveStatus); // 0 = E_OK
 
@@ -55,6 +71,7 @@ void GDClass::begin(byte p)
     // FT813: extended capacitive mode exposes all five calibrated touch slots.
     // Any future touch calibration must temporarily restore compatibility mode.
     EVE_memWrite8(REG_CTOUCH_EXTENDED, 0);
+    displaySpi.endTransaction();
     rseed = 0x77777777;
 }
 
@@ -204,6 +221,9 @@ void GDClass::swap(void)
  */
 bool GDClass::BeginFrame()
 {
+#if ASMU_UI_TIMING
+    UiTiming::geometry.spiHz=spi_get_baudrate(EVE_SPI);
+#endif
     const uint16_t previousBytes = EVE_memRead16(REG_CMD_DL);
     const uint8_t state = EVE_busy();
     if (state == EVE_FAULT_RECOVERED)
@@ -523,93 +543,25 @@ void GDClass::DrawTableGrid(int16_t x,int16_t y,int16_t rowHeight,uint16_t rows,
     EVE_end();RestoreContext();
 }
 
-// Four trace slots in each of two RAM_G banks, below the modal snapshot at 0x40000.
-// Handles 16..19 avoid modal handle 0 and ROM-font handles 1/2.
+// A separate transparent L1 layer for each trace. Reuse one CPU work buffer;
+// alternate display RAM banks so uploads cannot change the active frame.
 bool GDClass::DrawPlotTrace(int16_t x,int16_t y,int16_t width,int16_t height,
                            const PlotPointSource& source,const PlotRange& xr,const PlotRange& yr,
                            uint32_t color,bool lines,bool dots,bool preferVectors) {
-    constexpr unsigned slotBytes=plotSlotBytes;
-    auto& pixels=plotScratch.pixels;
-    if(width<=0 || height<=0 || width>=800 || height>=256 || _plotSlot>=4) return false;
-    if(preferVectors && _allowPlotVectors && lines && x>=0 && y>=0) {
-        PlotVector::Result vector;
-        constexpr unsigned capacity=sizeof(plotScratch.vertices)/sizeof(plotScratch.vertices[0]);
-        const unsigned lineCapacity=dots?capacity/2:capacity;
-        auto* dotVertices=dots?plotScratch.vertices+lineCapacity:nullptr;
-        UI_TIMED(PlotVector, vector=PlotVector::Build(source,xr,yr,width,height,
-            plotScratch.vertices,lineCapacity,dotVertices,dots?capacity-lineCapacity:0));
-        // Wait only briefly for preceding labels/widgets to finish expanding.
-        // REG_CMD_DL is meaningful for this budget check only once FIFO is idle.
-        const uint32_t start=micros();
-        uint8_t state;
-        do {state=EVE_busy();} while(state==EVE_IS_BUSY && uint32_t(micros()-start)<2000);
-        if(state==EVE_FAULT_RECOVERED) {_frameFailed=true;return vector.any;}
-        // The caller reserves space for subsequent widgets and DISPLAY.
-        if(state==E_OK && PlotVector::Fits(vector,EVE_memRead16(REG_CMD_DL),_plotVectorReserveBytes,dots)) {
-            UI_TIMING_SCOPE(PlotCommands);
-            unsigned remaining=0;
-            auto send=[&](uint32_t command) {
-                if(_frameFailed) return;
-                if(!remaining) {
-                    const uint32_t waitStart=micros();
-                    for(;;) {
-                        const unsigned free=EVE_memRead16(REG_CMDB_SPACE);
-                        if((free&3)==0 && free>=256) {remaining=64;break;}
-                        if((free&3)!=0 || uint32_t(micros()-waitStart)>=2000) {
-                            _frameFailed=true;return;
-                        }
-                    }
-                }
-                EVE_cmd_dl(command);--remaining;
-            };
-            send(DL_SAVE_CONTEXT);send(DL_VERTEX_FORMAT);
-            send(DL_COLOR_A|255);send(DL_COLOR_RGB|(color&0xffffff));
-            send(DL_SCISSOR_XY|(uint32_t(x)<<11)|uint32_t(y));
-            send(DL_SCISSOR_SIZE|(uint32_t(width+1)<<12)|uint32_t(height+1));
-            send(DL_LINE_WIDTH|8);
-            bool strip=false;
-            for(unsigned i=0;i<vector.count && !_frameFailed;++i) {
-                const auto& v=plotScratch.vertices[i];
-#if ASMU_UI_TIMING
-                auto& g=UiTiming::geometry;
-                if(!g.haveVertices) {g.minX=g.maxX=v.x;g.minY=g.maxY=v.y;g.haveVertices=true;}
-                if(v.x<g.minX) g.minX=v.x;
-                if(v.x>g.maxX) g.maxX=v.x;
-                if(v.y<g.minY) g.minY=v.y;
-                if(v.y>g.maxY) g.maxY=v.y;
-                if(v.x<0 || v.x>width || v.y<0 || v.y>height) ++g.outside;
-#endif
-                if(v.move) {if(strip) send(DL_END);send(DL_BEGIN|EVE_LINE_STRIP);strip=true;}
-                send(VERTEX2F(x+v.x,y+v.y));
-            }
-            if(strip) send(DL_END);
-            if(dots) {
-                send(DL_POINT_SIZE|24); // Radius 1.5 pixels: 3-pixel diameter.
-                send(DL_BEGIN|EVE_POINTS);
-                for(unsigned i=0;i<vector.points && !_frameFailed;++i)
-                    send(VERTEX2F(x+dotVertices[i].x,y+dotVertices[i].y));
-                send(DL_END);
-            }
-            send(DL_RESTORE_CONTEXT);
-            UI_PLOT_VECTOR_INFO(source.count,PlotVector::Words(vector,dots)*4);
-#if ASMU_UI_TIMING
-            UiTiming::geometry.vertices=vector.count;UiTiming::geometry.strips=vector.strips;
-#endif
-            return vector.any;
-        }
-    }
-    const unsigned stride=(width+1+7)/8,rows=height+1;
-    PlotRaster raster(pixels,width+1,rows);
+    (void)preferVectors;
+    if(width<=0 || height<=0 || unsigned(width)>=plotMaxWidth || unsigned(height)>=plotMaxHeight ||
+       _plotSlot>=plotSlots || _frameFailed) return false;
+    const unsigned stride=(width+1+7)/8,rows=height+1,bytes=stride*rows;
+    PlotRaster raster(plotPixels,width+1,rows);
     bool any;
-    UI_TIMED(PlotRaster, any=raster.Draw(source,xr,yr,lines,dots));
-    const uint32_t address=(_plotBank*4+_plotSlot)*slotBytes;
-    UI_PLOT_INFO(source.count,stride*rows);
-    UI_TIMED(PlotUpload, EVE_memWrite_sram_buffer(address,pixels,stride*rows));
+    UI_TIMED(PlotRaster,any=raster.Draw(source,xr,yr,lines,dots));
+    const uint32_t address=(_plotBank*plotSlots+_plotSlot)*plotSlotBytes;
+    UI_PLOT_INFO(source.count,bytes);
+    UI_TIMED(PlotUpload,WritePlotBitmap(address,plotPixels,bytes));
     SaveContext();VertexFormat(0);ColorA(255);ColorRGB(color);
     EVE_scissor_xy(x,y);EVE_scissor_size(width+1,height+1);
     EVE_bitmap_handle(16+_plotSlot++);
     EVE_cmd_setbitmap(address,EVE_L1,stride*8,rows);
-    // L1 stores alpha, not RGB luminance. Honor it so zero bits are transparent.
     EVE_blend_func(EVE_SRC_ALPHA,EVE_ONE_MINUS_SRC_ALPHA);
     Begin(BITMAPS);Vertex2f(x,y);EVE_end();RestoreContext();
     return any;
@@ -619,7 +571,7 @@ bool GDClass::DrawPlotTrace(int16_t x,int16_t y,int16_t width,int16_t height,
 void GDClass::SetBacklightPercent(unsigned percent) {
     if(percent>100) percent=100;
     const uint8_t duty=static_cast<uint8_t>((percent*128+50)/100);
-    if(duty!=_backlightDuty) {EVE_memWrite8(REG_PWM_DUTY,duty);_backlightDuty=duty;}
+    if(duty!=_backlightDuty) {SpiAccess displayAccess;EVE_memWrite8(REG_PWM_DUTY,duty);_backlightDuty=duty;}
 }
 void GDClass::DrawSlider(int16_t x,int16_t y,int16_t width,int16_t height,unsigned position,
                          uint32_t track,uint32_t fill,uint32_t thumb) {

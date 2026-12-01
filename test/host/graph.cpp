@@ -47,13 +47,14 @@ static std::vector<PlotPoint> lastPoints;
 static PlotRange lastX,lastY;
 static bool lastLines=false,lastDots=false,lastPreferVectors=false;
 static unsigned traceCalls=0;
+static int lastTraceHeight=0;
 static uint32_t lastTraceColor=0;
 void GDClass::DrawPlotSeries(int16_t,int16_t,int16_t,int16_t,const PlotPoint* p,uint16_t count,
                              const PlotRange& xr,const PlotRange& yr,uint32_t,bool lines,bool dots,uint8_t,uint8_t)
 { assert(count<=GraphState::MaxPoints);assert(xr.division>0 && yr.division>0);lastPoints.assign(p,p+count);lastX=xr;lastY=yr;lastLines=lines;lastDots=dots; }
-bool GDClass::DrawPlotTrace(int16_t,int16_t,int16_t,int16_t,const PlotPointSource& source,
+bool GDClass::DrawPlotTrace(int16_t,int16_t,int16_t,int16_t height,const PlotPointSource& source,
                             const PlotRange& xr,const PlotRange& yr,uint32_t color,bool lines,bool dots,bool preferVectors) {
-    lastPreferVectors=preferVectors;
+    lastTraceHeight=height;lastPreferVectors=preferVectors;
     ++traceCalls;
     lastTraceColor=color;lastPoints.clear();bool any=false;
     for(uint16_t i=0;i<source.count;++i) {auto point=source.read(source.context,i);lastPoints.push_back(point);any|=point.valid;}
@@ -76,6 +77,22 @@ static void Press(GraphPage& page,unsigned id)
     }
     else Tap(page,page.GetChild(id));
     page.Draw();
+}
+static void SelectGraphMeasurement(GraphPage& page,unsigned quantity) {
+    static MeasureModePopup popup(0,0,800,480);
+    const auto tab=page.GetTabs().GetSelectedIndex();
+    page.SetMeasureModePopup(&popup);page.Draw();
+    Tap(page,page.GetChild(7));assert(popup.IsOpen());
+    const unsigned options[]={2,1,3,4};
+    Tap(popup,popup.GetChild(options[quantity]));assert(!popup.IsOpen());Press(page,tab);
+}
+static void SelectGraphAdditional(GraphPage& page,int quantity) {
+    static MeasureModePopup popup(0,0,800,480);
+    const auto tab=page.GetTabs().GetSelectedIndex();
+    page.SetMeasureModePopup(&popup);Press(page,1);
+    Tap(page,page.GetChild(11));assert(popup.IsOpen());
+    const unsigned options[]={2,1,3,4};
+    Tap(popup,popup.GetChild(quantity<0?6:options[quantity]));assert(!popup.IsOpen());Press(page,tab);
 }
 static unsigned homeCalls=0,backCalls=0,graphCalls=0;
 static void Home(Button*) {++homeCalls;} static void Back(Button*) {++backCalls;}
@@ -192,6 +209,7 @@ static void CheckVectorScroll()
 
 int main()
 {
+
     {
         BufferClass history;GraphState fixed;
         assert(fixed.scrolling);
@@ -247,9 +265,9 @@ int main()
             }
         }
         Press(menu,1);
-        for(unsigned q=1;q<4;++q) {Press(menu,7+q);Press(menu,11);}
+        for(unsigned q=1;q<4;++q) SelectGraphAdditional(menu,q);
         traceCalls=0;Press(menu,0);
-        assert(traceCalls==4 && lastPreferVectors && lastPoints.size()==BufferClass::Capacity/2);
+        assert(traceCalls==2 && lastPreferVectors && lastPoints.size()==BufferClass::Capacity/2);
         stable.SetGraphStyle(GraphStyle::Points);menu.Draw();
         assert(!lastPreferVectors && !lastLines && lastDots && lastPoints.size()==BufferClass::Capacity);
         stable.SetIVGraphStyle(GraphStyle::Both);menu.Open(true);menu.Draw();
@@ -267,6 +285,21 @@ int main()
         auto result=PlotVector::Build(source,{0,1,true},{0,1,true},600,180,lines,8,dots,8);
         assert(result.complete && result.points==2 && result.strips==2);
         assert(dots[0].x==120 && dots[1].x==360); // No dots at clipped crossings.
+        unsigned lineCount=0,dotCount=0;
+        auto streamed=PlotVector::Walk(source,{0,1,true},{0,1,true},600,180,true,true,
+            [&](const PlotVector::Vertex& v) {
+                const auto& expected=lines[lineCount++];
+                assert(v.x==expected.x && v.y==expected.y && v.move==expected.move);return true;
+            },[&](const PlotVector::Vertex& v) {
+                const auto& expected=dots[dotCount++];
+                assert(v.x==expected.x && v.y==expected.y);return true;
+            });
+        assert(streamed.complete && streamed.count==result.count && streamed.points==result.points);
+        assert(lineCount==result.count && dotCount==result.points);
+        auto pointOnly=PlotVector::Walk(source,{0,1,true},{0,1,true},600,180,false,true,
+            [](const PlotVector::Vertex&) {assert(false);return false;},
+            [](const PlotVector::Vertex&) {return true;});
+        assert(pointOnly.complete && pointOnly.count==0 && pointOnly.points==result.points);
         assert(PlotVector::Words(result,true)==PlotVector::Words(result)+5);
         const auto bytes=PlotVector::Words(result,true)*4;
         assert(PlotVector::Fits(result,8192-bytes-2048,2048,true));
@@ -309,6 +342,13 @@ int main()
         assert(result.complete && result.any && result.count==BufferClass::Capacity && result.strips==1);
         assert(vertices[0].x==0 && vertices[result.count-1].x==600);
         assert(PlotVector::Words(result)==BufferClass::Capacity+10);
+        unsigned streamedCount=0;
+        auto direct=PlotVector::Walk(source,xr,yr,600,180,true,false,
+            [&](const PlotVector::Vertex& v) {
+                const auto& expected=vertices[streamedCount++];
+                assert(v.x==expected.x && v.y==expected.y && v.move==expected.move);return true;
+            },[](const PlotVector::Vertex&) {return true;});
+        assert(direct.complete && streamedCount==BufferClass::Capacity && direct.count==result.count);
         const unsigned bytes=PlotVector::Words(result)*4;
         assert(PlotVector::Fits(result,8192-2048-bytes,2048));
         assert(!PlotVector::Fits(result,8192-2048-bytes+4,2048));
@@ -683,6 +723,17 @@ int main()
     SystemClass system;system.Reset();system.SetSimulationEnabled(true);system.Buffer.Reset();system.SetOutputOn(true);
     system.Buffer.AddSample(0,1,0.1f);system.Buffer.AddSample(1000,2,0.2f);
     GraphPage page(0,0,800,480);page.SetSystem(&system);page.SetOnHome(Home);page.SetOnBack(Back);page.Open();page.Draw();
+    auto checkNavigation=[](Panel& view,unsigned autoId,unsigned menuId,unsigned homeId) {
+        auto* menuButton=view.GetChild(menuId);auto* homeButton=view.GetChild(homeId);
+        assert(menuButton->GetX()==584 && menuButton->GetY()==8 && menuButton->GetWidth()==96);
+        assert(homeButton->GetX()==688 && homeButton->GetY()==8 && homeButton->GetWidth()==96);
+        assert(menuButton->GetHeight()==view.GetChild(autoId)->GetHeight());
+        assert(homeButton->GetHeight()==view.GetChild(autoId)->GetHeight());
+        assert(view.GetChild(autoId)->GetX()==8 && view.GetChild(autoId)->GetY()==52);
+        assert(view.GetChild(autoId)->GetX()+view.GetChild(autoId)->GetWidth()<192);
+    };
+    checkNavigation(page,4,5,6);
+
     assert(!page.GetChild(27)->IsVisible() && !page.GetChild(28)->IsVisible());
     auto fingers=[](int x1,int y1,int x2,int y2) {
         TouchFrame frame;frame.count=2;frame.points[0]={static_cast<int16_t>(x1),static_cast<int16_t>(y1),0};
@@ -756,8 +807,9 @@ int main()
     source.TouchStart(436,256);source.TouchEnd(436,256);source.Draw();assert(mainGraph.IsVisible());
     system.Buffer.Reset();system.Buffer.AddSample(0,1,0.1f);system.Buffer.AddSample(1000,2,0.2f);
     auto manualDivision=page.GetGraphState().X().division;
-    Press(page,1);Press(page,11);assert(!page.GetGraphState().enabled[0]);assert(system.Buffer.GetCount()==2);
-    Press(page,11);assert(page.GetGraphState().enabled[0]);Press(page,8);Press(page,11);assert(page.GetGraphState().enabled[1]);
+    Press(page,1);SelectGraphAdditional(page,-1);assert(page.GetGraphState().enabled[0] && !page.GetGraphState().enabled[1]);assert(system.Buffer.GetCount()==2);
+    SelectGraphAdditional(page,1);assert(page.GetGraphState().enabled[0] && page.GetGraphState().enabled[1]);
+    SelectGraphMeasurement(page,1);assert(page.GetGraphState().selected==GraphState::Current);
     // DATA changes are read by both views; clearing data must not reset settings.
     assert(!system.SetGraphStyle(static_cast<GraphStyle>(99)));
     for(unsigned style=0;style<3;++style) {
@@ -769,7 +821,7 @@ int main()
     }
     Press(page,14);assert(system.GetGraphSettings().style==GraphStyle::Both);
     page.Open(true);assert(page.GetGraphState().iv);page.Open();assert(!page.GetGraphState().iv);Near(page.GetGraphState().X().division,manualDivision);
-    page.Open(true);page.Draw(); // Pinch also works on the I/V axes.
+    page.Open(true);page.Draw();checkNavigation(page,4,5,6); // Pinch also works on the I/V axes.
     const auto ivBefore=page.GetGraphState().X();
     page.HandleMultiTouch(fingers(350,220,450,220));page.HandleMultiTouch(fingers(300,220,500,220));
     Near(page.GetGraphState().X().division,ivBefore.division/2);page.HandleMultiTouch(released);
@@ -804,7 +856,7 @@ int main()
     key(14);key(1);key(12);key(11);key(3);key(15);Near(page.GetGraphState().windowSeconds,0.001);
     assert(!editor->IsVisible());
     Press(page,12);key(14);key(1);key(15); // Restore manual X after window editing enables autoscale.
-    Press(page,0);Press(page,26);Press(page,11);assert(page.GetGraphState().cursorMode==GraphState::Vertical);
+    Press(page,0);Press(page,26);assert(page.GetGraphState().cursorMode==GraphState::Cross);
     page.TouchStart(454,220);page.TouchMove(613,220);page.TouchEnd(613,220);Near(page.GetGraphState().cursorX[0],0.75);
     Near(page.GetGraphState().X().division,1); // Cursor drag must not pan.
     Press(page,4);assert(page.GetGraphState().X().automatic);
@@ -834,6 +886,24 @@ int main()
     rasterPoints[0]={0,0,true};rasterPoints[1]={0,0,false};rasterPoints[2]={100,6,true};rasterSource.count=3;
     raster.Draw(rasterSource,dense.X(),dense.y[0],true,false);
     for(auto byte:rasterBits) assert(byte==0); // no line across the invalid sample
+    {
+        // Full sweep history is consumed once, including the last endpoint.
+        // Reusing the single raster buffer must not leave the previous curve.
+        uint8_t guarded[80*241+2]={};guarded[0]=0xA5;guarded[sizeof(guarded)-1]=0x5A;
+        unsigned reads=0;
+        PlotPointSource source{&reads,[](const void* context,uint16_t i) {
+            ++*static_cast<unsigned*>(const_cast<void*>(context));
+            return PlotPoint{10.0*i/(BufferClass::Capacity-1),
+                i==BufferClass::Capacity-1?6.0:(i&1?4.0:2.0),true};
+        },BufferClass::Capacity};
+        PlotRaster full(guarded+1,637,241);
+        assert(full.Draw(source,{0,1,false},{0,1,false},true,false));
+        assert(reads==BufferClass::Capacity);
+        assert(guarded[1+636/8]&(0x80u>>(636&7)));
+        assert(guarded[0]==0xA5 && guarded[sizeof(guarded)-1]==0x5A);
+        source.count=0;assert(!full.Draw(source,{0,1,false},{0,1,false},true,false));
+        for(unsigned i=1;i<sizeof(guarded)-1;++i) assert(guarded[i]==0);
+    }
     {
         // Corner inclusion for decimal spans and the extreme reciprocal fallback.
         uint8_t guarded[7]={0xA5,0,0,0,0,0,0x5A};
@@ -952,6 +1022,7 @@ int main()
     histSystem.Buffer.AddSample(0,0.5f,0.1f);histSystem.Buffer.AddSample(1000,2,0.2f);
     HistogramPage histogram(0,0,800,480);histogram.SetSystem(&histSystem);histogram.SetOnHome(Home);histogram.SetOnBack(Back);
     histogram.Open();histogram.Draw();assert(barDraws>0 && histogram.GetHistogram().valid==2);
+    checkNavigation(histogram,2,0,1);
     auto htab=[&](unsigned tab) {auto& t=histogram.GetTabs();const int x=t.GetX()+(tab*2+1)*t.GetWidth()/6;histogram.TouchStart(x,24);histogram.TouchEnd(x,24);histogram.Draw();};
     auto hpress=[&](unsigned id) {Tap(histogram,histogram.GetChild(id));histogram.Draw();};
     // First normal bin (slot 1 of 6); open detail popup and close it.
@@ -1047,6 +1118,76 @@ int main()
     for(unsigned i=0;i<20;++i) readings.Buffer.AddSample(10000+i*100,i,i?0.1f:0);
     ReadingTablePage tablePage(0,0,800,480);tablePage.SetSystem(&readings);tablePage.SetOnHome(Home);tablePage.SetOnBack(Back);
     tablePage.Open();tablePage.Draw();assert(tableDraws>0 && tablePage.GetTable().Offset()==12);
+    {
+        SystemClass dialogSystem;dialogSystem.Buffer.AddSample(0,1,.001f);dialogSystem.Buffer.AddSample(1000,2,.002f);
+        GraphPage dialogGraph(0,0,800,480);dialogGraph.SetSystem(&dialogSystem);
+        MeasureModePopup sharedDialog(0,0,800,480);sharedDialog.SetSystem(&dialogSystem);dialogGraph.SetMeasureModePopup(&sharedDialog);
+        dialogGraph.SetOnHome(Home);dialogGraph.Open();texts.clear();dialogGraph.Draw();
+        unsigned initialCurves=0;
+        for(unsigned q=0;q<4;++q) initialCurves+=dialogGraph.GetGraphState().enabled[q];
+        assert(initialCurves==1);
+        assert(lastTraceHeight==240 && !dialogGraph.GetChild(24)->IsVisible());
+        assert(dialogGraph.GetChild(7)->IsVisible());
+        for(unsigned id=8;id<=11;++id) assert(!dialogGraph.GetChild(id)->IsVisible());
+        assert(dialogGraph.GetChild(7)->GetX()==192 && dialogGraph.GetChild(7)->GetY()==52);
+        assert(dialogGraph.GetChild(7)->GetX()+dialogGraph.GetChild(7)->GetWidth()<dialogGraph.GetChild(25)->GetX());
+        assert(dialogGraph.GetChild(25)->GetY()==52 && dialogGraph.GetChild(26)->GetY()==52);
+        assert(std::find(texts.begin(),texts.end(),"Max:")!=texts.end());
+        Tap(dialogGraph,dialogGraph.GetChild(7));assert(sharedDialog.IsOpen());
+        Tap(sharedDialog,sharedDialog.GetChild(5));assert(!sharedDialog.IsOpen());
+        Press(dialogGraph,1);assert(dialogGraph.GetChild(7)->IsVisible() && dialogGraph.GetChild(11)->IsVisible());
+        assert(std::string(static_cast<Button*>(dialogGraph.GetChild(11))->GetText())=="Second curve: None");
+        Panel modalRoot(0,0,800,480);modalRoot.AddChild(&dialogGraph);modalRoot.AddChild(&sharedDialog);
+        Tap(modalRoot,dialogGraph.GetChild(7));assert(sharedDialog.IsOpen());
+        const auto before=dialogGraph.GetGraphState();const auto modeBefore=dialogSystem.GetMeasureMode();
+        const unsigned homeBefore=homeCalls;
+        Tap(modalRoot,dialogGraph.GetChild(6));assert(homeCalls==homeBefore && sharedDialog.IsOpen());
+        assert(!dialogGraph.HandleMultiTouch(fingers(350,220,450,220)));
+        Near(dialogGraph.GetGraphState().X().division,before.X().division);
+        Tap(modalRoot,sharedDialog.GetChild(5));assert(!sharedDialog.IsOpen());
+        assert(dialogGraph.GetGraphState().selected==before.selected);
+        const unsigned choices[]={2,1,3,4};
+        const GraphState::Quantity quantities[]={GraphState::Voltage,GraphState::Current,GraphState::Power,GraphState::Resistance};
+        for(unsigned q=0;q<4;++q) {
+            Tap(modalRoot,dialogGraph.GetChild(7));Tap(modalRoot,sharedDialog.GetChild(choices[q]));dialogGraph.Draw();
+            assert(dialogGraph.GetGraphState().selected==quantities[q] && dialogSystem.GetMeasureMode()==modeBefore);
+            assert(static_cast<Button*>(dialogGraph.GetChild(7))->GetBackgroundColor()==(q==0?Theme::MeasurementVoltage:q==1?Theme::MeasurementCurrent:q==2?Theme::MeasurementPower:Theme::MeasurementResistance));
+            assert(dialogSystem.Buffer.GetCount()==2 && !sharedDialog.IsOpen());
+        }
+        // Optional selection reuses the same modal and never changes the
+        // System measurement mode, history, or main quantity.
+        const auto primary=dialogGraph.GetGraphState().selected;
+        for(unsigned q=0;q<4;++q) {
+            if(q==primary) continue;
+            Tap(modalRoot,dialogGraph.GetChild(11));assert(sharedDialog.IsOpen());sharedDialog.Draw();
+            assert(sharedDialog.GetChild(6)->IsVisible());
+            assert(!sharedDialog.GetChild(choices[primary])->IsEnabled());
+            Tap(modalRoot,sharedDialog.GetChild(choices[q]));dialogGraph.Draw();
+            const auto& state=dialogGraph.GetGraphState();unsigned visible=0;
+            for(unsigned n=0;n<4;++n) {visible+=state.enabled[n];assert(state.enabled[n]==(n==primary || n==q));}
+            assert(visible==2 && state.selected==primary && dialogSystem.GetMeasureMode()==modeBefore);
+        }
+        const auto beforeCancel=dialogGraph.GetGraphState();
+        Tap(modalRoot,dialogGraph.GetChild(11));Tap(modalRoot,sharedDialog.GetChild(5));dialogGraph.Draw();
+        for(unsigned q=0;q<4;++q) assert(dialogGraph.GetGraphState().enabled[q]==beforeCancel.enabled[q]);
+        Tap(modalRoot,dialogGraph.GetChild(11));Tap(modalRoot,sharedDialog.GetChild(6));
+        Press(dialogGraph,0);traceCalls=0;dialogGraph.Draw();assert(traceCalls==1 && dialogSystem.Buffer.GetCount()==2);
+        dialogGraph.Open(true);dialogGraph.Draw();assert(!dialogGraph.GetChild(7)->IsVisible());
+        dialogGraph.Open(false);traceCalls=0;dialogGraph.Draw();assert(traceCalls==1);
+        SelectGraphAdditional(dialogGraph,GraphState::Voltage);
+        SelectGraphMeasurement(dialogGraph,GraphState::Voltage);
+        assert(dialogGraph.GetGraphState().selected==GraphState::Voltage);
+        assert(dialogGraph.GetGraphState().enabled[GraphState::Voltage] && dialogGraph.GetGraphState().enabled[primary]);
+        dialogGraph.SetMeasureModePopup(&sharedDialog);dialogGraph.Draw();
+        const auto zoomBefore=dialogGraph.GetGraphState().X();
+        dialogGraph.HandleMultiTouch(fingers(350,220,450,220));dialogGraph.HandleMultiTouch(fingers(300,220,500,220));
+        dialogGraph.HandleMultiTouch(released);dialogGraph.Draw();
+        Near(dialogGraph.GetGraphState().X().division,zoomBefore.division/2);
+        // Reopening the shared instance for Main restores normal SystemClass editing.
+        sharedDialog.Open();assert(!sharedDialog.GetChild(6)->IsVisible());
+        for(unsigned child=1;child<=4;++child) assert(sharedDialog.GetChild(child)->IsEnabled());
+        Tap(sharedDialog,sharedDialog.GetChild(1));assert(dialogSystem.GetMeasureMode()==MeasureMode::Current);
+    }
     const MeasureMode tableModes[]={MeasureMode::Voltage,MeasureMode::Current,MeasureMode::Power,MeasureMode::Resistance};
     const char* tableNames[]={"Voltage","Current","Power","Resistance"};
     const uint32_t tableColors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
@@ -1132,22 +1273,23 @@ int main()
         const auto retainedBefore=openSystem.Buffer.GetCount();
         GraphPage openPage(0,0,800,480);openPage.SetSystem(&openSystem);openPage.Open();openPage.Draw();
         assert(!lastPoints.empty() && lastPoints.back().y>4.99);
-        Press(openPage,8);
+        SelectGraphMeasurement(openPage,1);
         assert(openPage.GetGraphState().IsCurveVisible(GraphState::Current));
         assert(!openPage.GetGraphState().IsCurveVisible(GraphState::Voltage));
         for(const auto& point:lastPoints) assert(point.y==0);
         assert(std::find(texts.begin(),texts.end(),"Current [Y]")!=texts.end());
         GraphPanel compact(0,0,800,240);compact.SetSystem(&openSystem);openSystem.SetMeasureMode(MeasureMode::Current);compact.Draw();
         for(const auto& point:lastPoints) assert(point.y==0); // both graphs agree
-        // Explicit Data/Add keeps the existing current curve and adds voltage.
-        Press(openPage,1);Press(openPage,7);assert(!openPage.GetGraphState().enabled[0]);
-        Press(openPage,11);Press(openPage,0);Press(openPage,8);
+        // A second choice replaces the old additional curve, never adds a third.
+        Press(openPage,1);SelectGraphAdditional(openPage,-1);Press(openPage,0);
+        assert(!openPage.GetGraphState().enabled[0] && openPage.GetGraphState().enabled[1]);
+        SelectGraphAdditional(openPage,0);
         assert(openPage.GetGraphState().enabled[0] && openPage.GetGraphState().enabled[1]);
         texts.clear();openPage.Draw();
-        assert(std::find(texts.begin(),texts.end(),"Voltage")!=texts.end());
         assert(std::find(texts.begin(),texts.end(),"Current [Y]")!=texts.end());
         for(const auto& point:lastPoints) assert(point.y==0);
-        Press(openPage,9);assert(openPage.GetGraphState().enabled[0] && openPage.GetGraphState().enabled[1] && openPage.GetGraphState().enabled[2]);
+        SelectGraphMeasurement(openPage,2);
+        assert(openPage.GetGraphState().enabled[0] && !openPage.GetGraphState().enabled[1] && openPage.GetGraphState().enabled[2]);
         const auto retained=openSystem.Buffer.GetCount();assert(retained==retainedBefore && openSystem.GetOutputOn());
     }
 
@@ -1193,10 +1335,10 @@ int main()
         GraphPage colorPage(0,0,800,480);colorPage.SetSystem(&colorSystem);colorPage.Open();
         const uint32_t expected[]={0x40FF60,0x40D8FF,0xFFE050,0xFF80DC};
         for(unsigned q=0;q<4;++q) {
-            Press(colorPage,7+q);assert(lastTraceColor==expected[q]);
+            SelectGraphMeasurement(colorPage,q);assert(lastTraceColor==expected[q]);
         }
     }
-    // Independent I/V route, preferences, log gaps, physical bounds and cursor values.
+    // Independent linear I/V route, preferences and repeated sweep autoscaling.
     {
         SystemClass sys;
         sys.Buffer.AddSample(0,0,0);sys.Buffer.AddSample(1,0.01f,1e-6f);
@@ -1205,24 +1347,71 @@ int main()
         const auto timeRange=view.GetGraphState().X();
         view.Open(true);Press(view,1);Press(view,13);
         assert(sys.GetGraphSettings().ivStyle==GraphStyle::Points && sys.GetGraphSettings().style==GraphStyle::Lines);
-        Press(view,2);Press(view,15);Press(view,0);
-        Near(lastPoints[1].x,-2);Near(lastPoints[1].y,1e-6);
-        assert(lastPoints[2].valid); // Linear Y still admits negative current.
-        Press(view,2);Press(view,16);Press(view,0);
+        Press(view,2);
+        for(unsigned id=11;id<=19;++id) assert(!view.GetChild(id)->IsVisible());
+        Press(view,0);
         assert(lastTraceColor==Theme::MeasurementCurrent && lastPoints.size()==4);
-        assert(!lastPoints[0].valid && lastPoints[1].valid && !lastPoints[2].valid && lastPoints[3].valid);
-        Near(lastPoints[1].x,-2);Near(lastPoints[1].y,-6);
-        Near(lastPoints[3].x,0);Near(lastPoints[3].y,-3);
-        assert(std::find(texts.begin(),texts.end(),"Active Buffer: 4 | Omitted (invalid / log <= 0): 2")!=texts.end());
-        Press(view,26);texts.clear();Press(view,11);
-        assert(std::find(texts.begin(),texts.end(),"X A: 10 mV | X B: 1 V | dX: 990 mV")!=texts.end());
-        Press(view,24);
-        Press(view,4);assert(!view.GetGraphState().X().automatic && !view.GetGraphState().y[1].automatic);
+        for(const auto& point:lastPoints) assert(point.valid);
+        Near(lastPoints[1].x,.01);Near(lastPoints[1].y,1e-6);
+        Near(lastPoints[2].x,.1);Near(lastPoints[2].y,-1e-5);
+        assert(!view.GetGraphState().X().logarithmic && !view.GetGraphState().y[1].logarithmic);
+        assert(std::find(texts.begin(),texts.end(),"Max:")!=texts.end());
+        assert(std::find(texts.begin(),texts.end(),"NO HW | Buffer: 4")!=texts.end());
+        Press(view,4);assert(view.GetGraphState().X().automatic && view.GetGraphState().y[1].automatic);
         const auto ivRange=view.GetGraphState().X();
         view.Open();view.Draw();Near(view.GetGraphState().X().division,timeRange.division);
-        assert(!view.GetGraphState().X().logarithmic && !view.GetGraphState().y[1].logarithmic);
         view.Open(true);view.Draw();Near(view.GetGraphState().X().division,ivRange.division);
-        Press(view,2);Press(view,18);assert(view.GetGraphState().X().automatic);
+        assert(lastTraceHeight==240 && !view.GetChild(24)->IsVisible());
+        assert(view.GetChild(25)->GetY()==52 && view.GetChild(26)->GetY()==52);
+        assert(view.GetChild(25)->GetX()>view.GetChild(4)->GetX()+view.GetChild(4)->GetWidth());
+        Press(view,26);assert(view.GetGraphState().cursorMode==GraphState::Cross && view.GetGraphState().cursor==0);
+        assert(!view.GetChild(11)->IsVisible() && !view.GetChild(12)->IsVisible());
+        const double secondX=view.GetGraphState().cursorX[1],secondY=view.GetGraphState().cursorY[1];
+        view.TouchStart(454,350);view.TouchEnd(454,350);view.Draw();
+        Near(view.GetGraphState().cursorY[0],.075); // New lower plot area accepts cursor touch.
+        view.TouchStart(454,248);view.TouchEnd(454,248);texts.clear();view.Draw();
+        Near(view.GetGraphState().cursorX[0],.5);Near(view.GetGraphState().cursorY[0],.5);
+        Near(view.GetGraphState().cursorX[1],secondX);Near(view.GetGraphState().cursorY[1],secondY);
+        char value[32],expected[64];const auto& cursorState=view.GetGraphState();
+        GraphState::FormatValue(cursorState.X().start+.5*cursorState.X().division*10,"V",value,sizeof(value));
+        snprintf(expected,sizeof(expected),"Cursor X: %s",value);assert(std::find(texts.begin(),texts.end(),expected)!=texts.end());
+        GraphState::FormatValue(cursorState.y[1].start+.5*cursorState.y[1].division*6,"A",value,sizeof(value));
+        snprintf(expected,sizeof(expected),"Cursor Y: %s",value);assert(std::find(texts.begin(),texts.end(),expected)!=texts.end());
+        assert(cursorState.X().automatic && cursorState.y[1].automatic); // Cursor movement does not pan.
+        Press(view,25);assert(view.GetGraphState().cursorMode==GraphState::Off);
+        texts.clear();view.Draw();assert(std::find(texts.begin(),texts.end(),"Max:")!=texts.end());
+        texts.clear();Press(view,25); // Statistics remains the default.
+        assert(std::find(texts.begin(),texts.end(),"Max:")!=texts.end());
+        Press(view,26);texts.clear();Press(view,26); // Cursor off returns to statistics.
+        assert(view.GetGraphState().cursorMode==GraphState::Off);
+        assert(std::find(texts.begin(),texts.end(),"Max:")!=texts.end());
+
+        // Repeated sweep histories: AUTO SCALE at the first point must not freeze
+        // the axes; new generations must replace even a manually zoomed viewport.
+        for(double scale:{1.0,100.0,0.001,-5.0}) {
+            sys.Buffer.Reset();sys.Buffer.AddSample(0,0,0);Press(view,4);
+            for(unsigned point=1;point<=10;++point) {
+                const float voltage=float(scale*point/10),current=voltage/10000;
+                sys.Buffer.AddSample(point,voltage,current);view.Draw();
+                const auto& g=view.GetGraphState();
+                assert(g.X().automatic && g.y[1].automatic);
+                assert(voltage>=g.X().start && voltage<=g.X().start+g.X().division*GraphState::XDivisions);
+                assert(current>=g.y[1].start && current<=g.y[1].start+g.y[1].division*GraphState::YDivisions);
+            }
+            const auto stableX=view.GetGraphState().X(),stableY=view.GetGraphState().y[1];
+            for(unsigned redraw=0;redraw<5;++redraw) view.Draw();
+            Near(view.GetGraphState().X().start,stableX.start);Near(view.GetGraphState().X().division,stableX.division);
+            Near(view.GetGraphState().y[1].start,stableY.start);Near(view.GetGraphState().y[1].division,stableY.division);
+            assert(fabs(scale/10000)/(stableY.division*GraphState::YDivisions)>.4);
+            view.TouchStart(400,220);view.TouchMove(450,240);view.TouchEnd(450,240);view.Draw();
+            assert(!view.GetGraphState().X().automatic);
+            sys.Buffer.Reset();sys.Buffer.AddSample(0,-2,-.002f);sys.Buffer.AddSample(1,2,.002f);view.Draw();
+            assert(view.GetGraphState().X().automatic && view.GetGraphState().y[1].automatic);
+            assert(view.GetGraphState().X().start<=-2 && view.GetGraphState().X().start+view.GetGraphState().X().division*10>=2);
+        }
+        // Generic logarithmic math remains available below the simplified UI.
+        sys.Buffer.Reset();sys.Buffer.AddSample(0,0,0);sys.Buffer.AddSample(1,.01f,1e-6f);
+        sys.Buffer.AddSample(2,.1f,-1e-5f);sys.Buffer.AddSample(3,1,1e-3f);
         GraphState state;state.SetIV(true);state.SetLogarithmic(true,true);state.SetLogarithmic(false,true);
         state.Resolve(sys.Buffer.View());
         assert(!state.SetBounds(true,false,0));assert(!state.SetBounds(false,true,-1));
@@ -1240,6 +1429,50 @@ int main()
         assert(!reduced.Source().read(reduced.Source().context,1).valid);
         MenuPage menu(0,0,800,480);menu.SetOnIVGraph(Graph);menu.Open();
         const unsigned before=graphCalls;Tap(menu,menu.GetChild(15));assert(graphCalls==before+1);
+    }
+    // A tiny unused power range must not reject voltage-graph zoom.
+    {
+        SystemClass small;small.Buffer.AddSample(0,1.0f,1e-6f);small.Buffer.AddSample(1000,1.000002f,1e-6f);
+        GraphPage smallGraph(0,0,800,480);smallGraph.SetSystem(&small);smallGraph.Open();smallGraph.Draw();
+        const auto before=smallGraph.GetGraphState().X();
+        smallGraph.HandleMultiTouch(fingers(350,220,450,220));smallGraph.HandleMultiTouch(fingers(300,220,500,220));
+        smallGraph.HandleMultiTouch(released);smallGraph.Draw();
+        Near(smallGraph.GetGraphState().X().division,before.division/2);
+        SelectGraphMeasurement(smallGraph,GraphState::Power);
+        const auto powerBefore=smallGraph.GetGraphState().y[GraphState::Power];
+        smallGraph.HandleMultiTouch(fingers(400,200,400,250));smallGraph.HandleMultiTouch(fingers(400,175,400,275));
+        smallGraph.HandleMultiTouch(released);smallGraph.Draw();
+        Near(smallGraph.GetGraphState().y[GraphState::Power].division,powerBefore.division/2);
+        assert(fabs(smallGraph.GetGraphState().y[GraphState::Power].division*2/powerBefore.division-1)<1e-6);
+        assert(!smallGraph.GetGraphState().y[GraphState::Power].automatic);
+        assert(!GraphState::ValidRange(0,0,6) && !GraphState::ValidRange(0,-1,6));
+        assert(!GraphState::ValidRange(1,1e-300,6)); // Not distinguishable from the start.
+
+    }
+    // Actual synchronous simulator sweep lifecycle, reusing one U/I viewport.
+    {
+        SystemClass swept;swept.SetSimulationEnabled(true);swept.SetNplcProfile(0);
+        assert(swept.SetSimulationLoad(Hardware::LoadType::Diode));
+        GraphPage sweepView(0,0,800,480);sweepView.SetSystem(&swept);sweepView.Open(true);
+        uint32_t clockUs=0;
+        for(unsigned cycle=0;cycle<3;++cycle) {
+            SweepSettings plan;plan.start=cycle==1?-1:0;plan.end=cycle==2?.8f:1;
+            plan.points=21;plan.settlingUs=0;plan.limit=.01f;
+            assert(swept.SetSweepSettings(plan) && swept.StartSweep());
+            bool earlyScale=false;
+            for(unsigned tick=0;tick<200 && swept.IsSweepRunning();++tick) {
+                swept.ExecuteAtTime(clockUs/1000,clockUs);clockUs+=400;sweepView.Draw();
+                if(!earlyScale && swept.Buffer.GetCount()==1) {Press(sweepView,4);earlyScale=true;}
+            }
+            assert(earlyScale && swept.GetSweepProgress().state==SweepState::Complete && swept.Buffer.GetCount()==plan.points);
+            const auto& g=sweepView.GetGraphState();assert(g.X().automatic && g.y[1].automatic);
+            for(unsigned point=0;point<swept.Buffer.View().Count();++point) {
+                const auto& sample=swept.Buffer.View()[point];
+                assert(sample.Voltage>=g.X().start && sample.Voltage<=g.X().start+g.X().division*10);
+                assert(sample.Current>=g.y[1].start && sample.Current<=g.y[1].start+g.y[1].division*6);
+            }
+            sweepView.TouchStart(400,220);sweepView.TouchMove(440,240);sweepView.TouchEnd(440,240);
+        }
     }
     puts("PASS: zero-copy ring views, 50-sample page cache/expiry, timestamp axes, autoscale, manual values, pinch zoom/release/cancellation, zoom/pan, I-V, envelope/gaps, clipping, cursor, tabs, clear/remove, graph route, histogram bins/scaling/modals/routes, reading table hold/index/preview/routes, BACK/HOME, output preserved");
 }

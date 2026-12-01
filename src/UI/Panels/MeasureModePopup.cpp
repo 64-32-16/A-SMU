@@ -64,6 +64,10 @@ MeasureModePopup::MeasureModePopup()
     AddChild(&_powerButton);
     AddChild(&_resistanceButton);
     AddChild(&_cancelButton);
+    _noneButton.SetFont(Theme::FontButton);ApplyDialogButtonTheme(_noneButton);
+    _noneButton.SetTextOptions(OPT_CENTER);_noneButton.SetText("None");
+    _noneButton.SetOnClick(OnOptionClick);_noneButton.SetVisible(false);
+    AddChild(&_noneButton);
 }
 
 MeasureModePopup::MeasureModePopup(int16_t x, int16_t y, int16_t w, int16_t h)
@@ -80,11 +84,25 @@ void MeasureModePopup::SetSystem(SystemClass* system)
 
 void MeasureModePopup::Open()
 {
+    _selectionReader=nullptr;_selectionHandler=nullptr;_selectionContext=nullptr;
+    _clearSelection=nullptr;_selectionEmpty=false;_excludedMode=-1;
+    _titleLabel.SetText("SELECT MEASURE MODE");
     g_activeMeasureModePopup = this;
 
     SetVisible(true);
     UpdateLayout();
     ClearFocus();
+}
+void MeasureModePopup::OpenForSelection(SelectionReader reader,SelectionHandler handler,void* context) {
+    Open();_selectionReader=reader;_selectionHandler=handler;_selectionContext=context;
+    _titleLabel.SetText("SELECT GRAPH MEASUREMENT");
+}
+
+void MeasureModePopup::OpenForAdditionalSelection(SelectionReader reader,SelectionHandler handler,
+    SelectionClearHandler clear,void* context,bool hasSelection,MeasureMode primary) {
+    OpenForSelection(reader,handler,context);
+    _clearSelection=clear;_selectionEmpty=!hasSelection;_excludedMode=static_cast<int>(primary);
+    _titleLabel.SetText("SELECT SECOND CURVE");UpdateLayout();
 }
 
 void MeasureModePopup::Close()
@@ -136,6 +154,7 @@ void MeasureModePopup::Draw()
     _voltageButton.SetTextColor(selected == &_voltageButton ? Theme::FocusYellow : Theme::ButtonText);
     _powerButton.SetTextColor(selected == &_powerButton ? Theme::FocusYellow : Theme::ButtonText);
     _resistanceButton.SetTextColor(selected == &_resistanceButton ? Theme::FocusYellow : Theme::ButtonText);
+    _noneButton.SetTextColor(selected==&_noneButton?Theme::FocusYellow:Theme::ButtonText);
     Container::Draw();
     DrawSelectedButton();
 }
@@ -158,7 +177,13 @@ void MeasureModePopup::UpdateLayout()
     _voltageButton.SetBounds(startX + buttonW + gap, row0, buttonW, buttonH);
     _powerButton.SetBounds(startX, row1, buttonW, buttonH);
     _resistanceButton.SetBounds(startX + buttonW + gap, row1, buttonW, buttonH);
-    _cancelButton.SetBounds(x + ((w - 160) / 2), y + 236, 160, 48);
+    _noneButton.SetVisible(_clearSelection!=nullptr);
+    _noneButton.SetBounds(startX,y+236,buttonW,48);
+    _cancelButton.SetBounds(_clearSelection?startX+buttonW+gap:x+(w-160)/2,y+236,_clearSelection?buttonW:160,48);
+    _currentButton.SetEnabled(_excludedMode!=static_cast<int>(MeasureMode::Current));
+    _voltageButton.SetEnabled(_excludedMode!=static_cast<int>(MeasureMode::Voltage));
+    _powerButton.SetEnabled(_excludedMode!=static_cast<int>(MeasureMode::Power));
+    _resistanceButton.SetEnabled(_excludedMode!=static_cast<int>(MeasureMode::Resistance));
 }
 
 Button* MeasureModePopup::GetSelectedButton() const
@@ -168,7 +193,8 @@ Button* MeasureModePopup::GetSelectedButton() const
         return nullptr;
     }
 
-    switch (_system->GetMeasureMode())
+    if(_clearSelection && _selectionEmpty) return const_cast<Button*>(&_noneButton);
+    switch (_selectionReader?_selectionReader(_selectionContext):_system->GetMeasureMode())
     {
         case MeasureMode::Current: return const_cast<Button*>(&_currentButton);
         case MeasureMode::Voltage: return const_cast<Button*>(&_voltageButton);
@@ -248,27 +274,33 @@ void MeasureModePopup::HandleOptionClick(Button* sender)
         return;
     }
 
+    if(sender==&_noneButton && _clearSelection) {
+        _clearSelection(_selectionContext);Close();if(_onClose) _onClose(this,true);return;
+    }
+    MeasureMode mode;
     if (sender == &_currentButton)
     {
-        _system->SetMeasureMode(MeasureMode::Current);
+        mode=MeasureMode::Current;
     }
     else if (sender == &_voltageButton)
     {
-        _system->SetMeasureMode(MeasureMode::Voltage);
+        mode=MeasureMode::Voltage;
     }
     else if (sender == &_powerButton)
     {
-        _system->SetMeasureMode(MeasureMode::Power);
+        mode=MeasureMode::Power;
     }
     else if (sender == &_resistanceButton)
     {
-        _system->SetMeasureMode(MeasureMode::Resistance);
+        mode=MeasureMode::Resistance;
     }
     else
     {
         return;
     }
 
+    if(_selectionHandler) _selectionHandler(_selectionContext,mode);
+    else _system->SetMeasureMode(mode);
     Close();
     if (_onClose != nullptr)
     {

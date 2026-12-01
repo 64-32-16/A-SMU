@@ -5,12 +5,14 @@
 #include "../Controls/Button.h"
 #include "../Controls/TabControl.h"
 #include "../../Core/System.h"
+#include "../Panels/MeasureModePopup.h"
 
 class GraphPage : public Panel
 {
 public:
     GraphPage(int16_t x,int16_t y,int16_t w,int16_t h);
     void SetSystem(SystemClass* system);
+    void SetMeasureModePopup(MeasureModePopup* popup) {_measurePopup=popup;}
     void SetOnBack(ButtonClickHandler handler);
     void SetOnHome(ButtonClickHandler handler);
     void Open(bool iv=false);
@@ -35,9 +37,18 @@ private:
     void Configure(unsigned id,const char* text,int x,int y,int w,int h=38);
     void ReadBuffer();
     bool InPlot(int x,int y) const;
+    int PlotHeight() const;
     void MoveCursor(int x,int y);
+    static MeasureMode ReadQuantity(void* context);
+    static void SelectQuantity(void* context,MeasureMode mode);
+    int AdditionalQuantity() const;
+    void SelectAdditional();
+    static MeasureMode ReadAdditional(void* context);
+    static void SetAdditional(void* context,MeasureMode mode);
+    static void ClearAdditional(void* context);
     static void Format(double value,const char* unit,char* text,size_t size);
     SystemClass* _system;
+    MeasureModePopup* _measurePopup=nullptr;
     GraphState _state;
     GraphState _otherState; // Separate viewports; both consume the same non-owning buffer view.
     Button _buttons[29];

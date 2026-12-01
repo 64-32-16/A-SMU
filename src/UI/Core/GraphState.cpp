@@ -115,6 +115,7 @@ void GraphState::Resolve(const BufferClass& buffer, BufferView samples, uint32_t
         x[0].start=0;
         x[0].division=windowSeconds/XDivisions;
         x[0].automatic=true;
+        if(iv) {X().automatic=true;y[Current].automatic=true;}
         for(auto& fitted:_autoYFitted) fitted=false;
     }
     if(!hasOrigin && samples.Count()) {
@@ -131,6 +132,22 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
     if(!hasOrigin) {
         timeOrigin=samples[0].TimeMs;hasOrigin=true;
         for(auto& fitted:_autoYFitted) fitted=false;
+    }
+    if(iv && !X().logarithmic && !y[Current].logarithmic) {
+        // Fit both axes from the same complete set of valid measured pairs.
+        // Never clip Y against a stale X viewport or freeze a partial sweep fit.
+        bool found=false;double xmin=0,xmax=0,ymin=0,ymax=0;
+        for(uint16_t n=0;n<count;++n) {
+            double voltage,current;
+            if(!Value(samples[n],Voltage,voltage) || !Value(samples[n],Current,current)) continue;
+            if(!found) {xmin=xmax=voltage;ymin=ymax=current;found=true;}
+            else {xmin=fmin(xmin,voltage);xmax=fmax(xmax,voltage);ymin=fmin(ymin,current);ymax=fmax(ymax,current);}
+        }
+        if(found) {
+            if(X().automatic) Fit(X(),xmin,xmax,XDivisions);
+            if(y[Current].automatic) Fit(y[Current],ymin,ymax,YDivisions);
+        }
+        return;
     }
     if(X().automatic)
     {
@@ -199,7 +216,9 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
 
 bool GraphState::ValidRange(double start, double division, unsigned divisions)
 {
-    return isfinite(start) && isfinite(division) && fabs(start)<=1e12 && division>=1e-12 &&
+    // Auto-fit can legitimately produce sub-pico-unit divisions. Reject a
+    // collapsed/non-finite extent rather than an arbitrary absolute unit floor.
+    return isfinite(start) && isfinite(division) && fabs(start)<=1e12 && division>0 &&
            division<=1e12 && isfinite(start+division*divisions) && start+division*divisions>start;
 }
 bool GraphState::SetManual(bool xAxis, bool division, double value)
@@ -219,11 +238,17 @@ bool GraphState::Zoom(double factor, double anchorX, double anchorY, ZoomAxis ax
     if(!ValidAxis(nextX,XDivisions)) return false;
     for(unsigned q=0;q<4;++q) {
         nextY[q]=y[q];
-        if(axis!=ZoomX) {nextY[q].start+=y[q].division*YDivisions*(1-factor)*anchorY;nextY[q].division*=factor;}
-        if(!ValidAxis(nextY[q],YDivisions)) return false;
+        // Hidden auto-fitted quantities may have tiny ranges. They neither
+        // participate in this gesture nor get to veto zoom of a visible curve.
+        if(IsCurveVisible(q) || q==selected) {
+            if(axis!=ZoomX) {
+                nextY[q].start+=y[q].division*YDivisions*(1-factor)*anchorY;nextY[q].division*=factor;
+                if(!ValidAxis(nextY[q],YDivisions)) return false;
+            }
+        }
     }
     X()=nextX; X().automatic=false;
-    for(unsigned q=0;q<4;++q) { y[q]=nextY[q];y[q].automatic=false; }
+    for(unsigned q=0;q<4;++q) if(IsCurveVisible(q) || q==selected) {y[q]=nextY[q];y[q].automatic=false;}
     return true;
 }
 bool GraphState::Pan(double dx, double dy)

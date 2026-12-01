@@ -110,3 +110,54 @@ Main verwendet denselben blauen/petrolfarbenen TitleFrame wie das Menü (x=8, y=4
 ## Zahlen direkt ersetzen
 
 Beim Öffnen eines Zahlendialogs bleibt der aktuelle Wert sichtbar. Die erste Ziffer, der Dezimalpunkt oder die Vorzeicheneingabe beginnt einen neuen Wert; ein vorheriges Clear ist nicht nötig. Weitere Eingaben ergänzen den neuen Wert. OK ohne Eingabe übernimmt den angezeigten Wert, Cancel verwirft Änderungen. Back bleibt die gezielte Löschung des letzten Zeichens.
+
+
+## Navigation der Graphansichten - 01.12.2026
+
+MENU und HOME stehen in Graph, U/I-Graph und Histogramm oben rechts
+ueber MenuPageStyle::Navigation. AUTO SCALE steht links in der zweiten
+Zeile an der bisherigen Navigationsposition (x=8, y=52, 168 x 34).
+Die Tabs bleiben oben links; Messgroessenbuttons beginnen rechts daneben
+in der zweiten Zeile bei x=192. Funktionen und Modal-Sperren bleiben erhalten.
+
+Korrektur: MENU/HOME in Graph, U/I-Graph und Histogramm uebernehmen die
+Hoehe des AUTO-SCALE-Buttons (34 Pixel statt 40); Position bleibt oben rechts.
+
+
+## U/I-Graph - einfache lineare Bedienung
+
+Nur lineare U/I-Achsen anbieten. Im Scale-Tab keine Logarithmus-,
+Auto/Manual- oder Min/Max-Editoren; aktuelle Grenzen als Text zeigen.
+AUTO SCALE folgt allen gueltigen Messpaaren. Neuer Sweep aktiviert
+Autoskalierung erneut. Pan/Zoom bleibt eine temporaere Detailansicht.
+
+
+## U/I-Graph: Werkzeuge und Cursor
+
+AUTO SCALE, STATS, CURSOR oben nebeneinander; kein unterer SCALE-Button.
+Plothoehe 240 Pixel. Ein Fadenkreuz mit X in Volt und Y in Ampere,
+durch Tippen/Ziehen positionierbar, ohne Cursor-A/B- oder Modusauswahl.
+Scale-Tab und Navigation oben rechts bleiben erhalten.
+
+U/I-Graph: Statistik ist die Standardanzeige unter dem Diagramm.
+CURSOR ersetzt sie voruebergehend; Ausschalten kehrt zur Statistik zurueck.
+Keine Skalierungsinformationen unten, diese stehen im Scale-Tab.
+Backend (SIM) und Buffer-Anzahl stehen rechts in der AUTO-SCALE-Zeile.
+
+U/I-Cursor: gedecktes ockerfarbenes Fadenkreuz (Theme::GraphCursor, #A08030).
+
+
+## Zeitgraph und U/I-Graph - gemeinsames Design
+
+Beide Ansichten: Plothoehe 240, Statistik als Default, ein Ocker-Cursor,
+Werkzeuge oben und SIM/Pufferanzahl rechts daneben. Zeitgraph zeigt einen
+Messgroessenbutton statt vier Auswahlbuttons; Umschaltung ueber die vorhandene
+gemeinsame MeasureModePopup-Instanz. Grafik-Auswahl bleibt Darstellungszustand.
+
+Messgroessenauswahl im Zeitgraph: farbiger Button-Hintergrund entsprechend
+der Messgroesse mit schwarzer Schrift, wie bei der bisherigen Auswahl.
+
+
+## Menu Graph curve selection - 2026-12-01
+
+Menu Graph shows at most two curves. The additional curve defaults to None and is enabled only by an explicit DATA choice. Confirmed layout: keep the colored main-measurement button next to AUTO SCALE. Choose the optional second curve only in DATA, using the existing shared selection dialog with None and exclusion of the main quantity. Use colored text legends above the plot, without an additional-curve button there. Keep STATS / CURSOR and SIM/buffer count in their previous toolbar positions, with MENU / HOME top right. Selector buttons and graph quantity legends use font 28.

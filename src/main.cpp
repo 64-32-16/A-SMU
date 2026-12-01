@@ -523,6 +523,7 @@ void setup()
     numberPadPopup.SetSystem(&System);
     sweepPage.SetNumberPad(&numberPadPopup);
     measureModePopup.SetSystem(&System);
+    graphPage.SetMeasureModePopup(&measureModePopup);
     outputOffStatePopup.SetSystem(&System);
     xyGraphPopup.SetSystem(&System);
     measureModePopup.SetOnClose(OnMeasureModePopupClosed);
@@ -817,6 +818,7 @@ void loop()
     {
         lastTouchMs = now;
         UI_TOUCH_POLL();
+        GDClass::SpiAccess displayAccess;
         UI_TIMED(Input, GD.get_inputs());
         UI_TIMED(Dispatch, {
         const bool anyTouch=GD.inputs.touching || GD.touches.count;
@@ -921,6 +923,7 @@ void loop()
     }
     if ((now - lastFrameMs) < FRAME_TIME_MS) return;
     bool frameReady;
+    GDClass::SpiAccess displayAccess;
     UI_TIMED(Begin, frameReady = GD.BeginFrame());
     if (!frameReady) return;
     lastFrameMs=now;
@@ -939,16 +942,6 @@ void loop()
     GD.Vertex2f(1, 479);
     GD.Vertex2f(1, 1);
 
-    Control* vectorSurface=mainPage.IsVisible()?static_cast<Control*>(&mainPage):
-        graphPage.IsVisible()?static_cast<Control*>(&graphPage):nullptr;
-    bool allowVectors=vectorSurface!=nullptr;
-    for(int i=0;i<root.GetChildCount();++i) {
-        Control* child=root.GetChild(i);
-        if(child!=vectorSurface && child->IsVisible()) allowVectors=false;
-    }
-    // MENU draws controls first; reserve room for remaining bitmap curves,
-    // cursors and DISPLAY. Main also needs navigation and MeasurePanel.
-    GD.AllowPlotVectors(allowVectors,vectorSurface==&graphPage?1024:2048);
     UI_TIMED(Draw, root.Draw());
 
     UI_TIMED(Swap, GD.swap());

@@ -17,7 +17,7 @@ public:
         // Keep division as a fallback for extreme ranges whose reciprocal
         // overflows. Ordinary graph ranges need only two divisions per draw.
         const bool multiplyX=isfinite(xScale),multiplyY=isfinite(yScale);
-        bool previous=false,any=false;double px=0,py=0;
+        bool previous=false,previousInside=false,any=false;double px=0,py=0;
         for(uint16_t n=0;n<source.count;++n) {
             const PlotPoint point=source.read(source.context,n);
             if(!point.valid) {previous=false;continue;}
@@ -27,15 +27,16 @@ public:
             const double x=dx==xSpan?1.0:(multiplyX?dx*xScale:dx/xSpan);
             const double y=dy==ySpan?1.0:(multiplyY?dy*yScale:dy/ySpan);
             if(!isfinite(x) || !isfinite(y)) {previous=false;continue;}
+            const bool inside=x>=0 && x<=1 && y>=0 && y<=1;
             if(lines && previous) {
                 double a=px,b=py,c=x,d=y;
-                if(ClipPlotLine(a,b,c,d)) {Line(X(a),Y(b),X(c),Y(d));any=true;}
+                if((previousInside && inside) || ClipPlotLine(a,b,c,d)) {Line(X(a),Y(b),X(c),Y(d));any=true;}
             }
-            if(x>=0 && x<=1 && y>=0 && y<=1) {
+            if(inside) {
                 if(dots) {const int ix=X(x),iy=Y(y);Pixel(ix,iy);Pixel(ix-1,iy);Pixel(ix+1,iy);Pixel(ix,iy-1);Pixel(ix,iy+1);}
                 any=true;
             }
-            px=x;py=y;previous=true;
+            px=x;py=y;previous=true;previousInside=inside;
         }
         return any;
     }

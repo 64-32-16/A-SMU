@@ -1,4 +1,5 @@
 #include "HistogramPage.h"
+#include "MenuPageStyle.h"
 #include "../Core/GDClass.h"
 #include "../Core/GraphState.h"
 #include "../Core/Theme.h"
@@ -46,7 +47,9 @@ void HistogramPage::Layout()
         if(_popup==2) {Configure(19,"Active Buffer",160,160,480,58);_buttons[19].SetBackgroundColor(Theme::SourceBlue);}
         return;
     }
-    Configure(0,"MENU",8,52,80,34);Configure(1,"HOME",96,52,80,34);Configure(2,"AUTO SCALE",650,8,142,36);
+    Configure(0,"MENU",584,8,96,40);Configure(1,"HOME",688,8,96,40);
+    Configure(2,"AUTO SCALE",8,52,168,34);
+    MenuPageStyle::Navigation(_buttons[0],_buttons[1],0,0,_buttons[2].GetHeight());
     const auto& s=_system->GetHistogramSettings();
     for(unsigned i=0;i<4;++i) {Configure(3+i,names[i],192+i*146,52,138,34);
         if(i==static_cast<unsigned>(s.quantity)) _buttons[3+i].SetBackgroundColor(Theme::SourceBlue);}
