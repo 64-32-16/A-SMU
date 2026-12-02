@@ -15,6 +15,8 @@ BufferClass::BufferClass()
 
 void BufferClass::Reset()
 {
+    _statisticsValid=0;
+    for(auto& stats:_statistics) stats=BufferStatistics{};
     ++_resetGeneration;
     _totalSamples=0;_startTimeMs=0;
     _head = 0;
@@ -28,6 +30,7 @@ void BufferClass::AddSample(uint32_t timeMs, float voltage, float current)
 
 void BufferClass::AddSample(const BufferSample& sample)
 {
+    _statisticsValid=0;
     if(_totalSamples==0) _startTimeMs=sample.TimeMs;
     ++_totalSamples;
     _samples[_head]=sample;
@@ -175,6 +178,12 @@ float BufferClass::GetCurrentPeakToPeak() const
 
 BufferStatistics BufferClass::GetStatistics(BufferQuantity quantity) const
 {
+    const unsigned q=static_cast<unsigned>(quantity);
+    if(q>=4) return {};
+    if(_statisticsValid & (1u<<q)) return _statistics[q];
+#ifdef ASMU_CACHE_TEST
+    ++statisticsScans;
+#endif
     BufferStatistics result;
     double mean = 0;
     double m2 = 0;
@@ -208,5 +217,7 @@ BufferStatistics BufferClass::GetStatistics(BufferQuantity quantity) const
         result.PeakToPeak = result.Maximum - result.Minimum;
         result.StandardDeviation = static_cast<float>(sqrt(m2 > 0 ? m2 / result.Count : 0));
     }
+    _statistics[q]=result;
+    _statisticsValid|=1u<<q;
     return result;
 }

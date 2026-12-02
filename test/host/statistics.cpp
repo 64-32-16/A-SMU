@@ -59,5 +59,34 @@ int main()
     Near(stats.Minimum, 10); Near(stats.Maximum, BufferClass::Capacity + 9);
     Near(stats.Average, (BufferClass::Capacity + 19) / 2.0f);
     Near(stats.StandardDeviation, sqrtf((BufferClass::Capacity * BufferClass::Capacity - 1.0f) / 12));
+    const auto scans=system.Buffer.statisticsScans;
+    for(unsigned n=0;n<100;++n) {
+        const auto repeated=system.GetMeasurementStatistics();
+        assert(repeated.Count==stats.Count && repeated.Minimum==stats.Minimum &&
+               repeated.Maximum==stats.Maximum && repeated.Average==stats.Average &&
+               repeated.PeakToPeak==stats.PeakToPeak && repeated.StandardDeviation==stats.StandardDeviation);
+    }
+    assert(system.Buffer.statisticsScans==scans);
+    // Each quantity is computed lazily once per data version, including invalid R.
+    for(unsigned repeat=0;repeat<2;++repeat)
+        for(unsigned q=0;q<4;++q) system.Buffer.GetStatistics(static_cast<BufferQuantity>(q));
+    assert(system.Buffer.statisticsScans==scans+3);
+    system.Buffer.AddSample(100000,100000,0);
+    for(unsigned q=0;q<4;++q) system.Buffer.GetStatistics(static_cast<BufferQuantity>(q));
+    assert(system.Buffer.statisticsScans==scans+7);
+    system.ClearMeasurementBuffer();
+    for(unsigned q=0;q<4;++q) assert(system.Buffer.GetStatistics(static_cast<BufferQuantity>(q)).Count==0);
+    const auto emptyScans=system.Buffer.statisticsScans;
+    for(unsigned q=0;q<4;++q) system.Buffer.GetStatistics(static_cast<BufferQuantity>(q));
+    assert(system.Buffer.statisticsScans==emptyScans);
+    system.Buffer.AddSample(0,1000000,1);system.Buffer.AddSample(1,1000000.125f,1);
+    stats=system.Buffer.GetStatistics(BufferQuantity::Voltage);
+    assert(stats.StandardDeviation==.0625f); // preserve double accumulation
+    system.ClearMeasurementBuffer();
+    system.Buffer.AddSample(0,-2,0);system.Buffer.AddSample(1,-4,0);
+    stats=system.Buffer.GetStatistics(BufferQuantity::Voltage);
+    assert(stats.Average==-3 && stats.StandardDeviation==1);
+    assert(system.Buffer.GetStatistics(BufferQuantity::Resistance).Count==0);
+    puts("PASS: statistics cache hits, all quantities, append/overwrite, clear/refill, empty cache and small variance");
     puts("PASS: V/I/P/R, population deviation, invalid resistance, finite values, reset, ring overwrite");
 }

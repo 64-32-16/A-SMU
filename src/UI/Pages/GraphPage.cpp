@@ -5,17 +5,14 @@
 #include "../Core/GraphPlot.h"
 #include "MenuPageStyle.h"
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <math.h>
 
 namespace
 {
-constexpr int plotX=136,plotY=128,plotW=636,plotH=240;
+constexpr int plotX=104,plotY=128,plotW=668,plotH=240;
 const char* names[]={"Voltage","Current","Power","Resistance"};
 const char* units[]={"V","A","W","Ohm"};
 const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
-const char* keyNames[]={"0","1","2","3","4","5","6","7","8","9",".","-","E","DEL","CLR","OK","CANCEL"};
 void Text(int x,int y,const char* text,uint32_t color=0xF2F2F2,uint8_t font=28,uint16_t options=0)
 { GD.ColorRGB(color);GD.cmd_text(x,y,font,options,text); }
 void Style(Button& button)
@@ -30,25 +27,6 @@ GraphPage::GraphPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h),_sy
 {
     SetShowBackground(false);SetShowBorder(false);SetShowTitle(false);
     for(auto& button:_buttons) {Style(button);AddChild(&button);}
-    _editor.SetShowBackground(false);_editor.SetShowBorder(false);_editor.SetShowTitle(false);
-    for(unsigned i=0;i<17;++i) {
-        _keys[i].SetNativeFlat(false);
-        _keys[i].SetFont(Theme::FontPopupButton);
-        _keys[i].SetBackgroundColor(Theme::ToolbarButtonBackground);
-        _keys[i].SetTextColor(Theme::ToolbarButtonText);
-        _keys[i].SetText(keyNames[i]);_editor.AddChild(&_keys[i]);
-    }
-    const int wx=(800-Theme::NumericPopupWidth)/2,wy=(480-Theme::NumericPopupHeight)/2;
-    for(unsigned i=1;i<=9;++i) _keys[i].SetBounds(wx+30+((i-1)%3)*94,wy+124+((i-1)/3)*66,86,58);
-    _keys[0].SetBounds(wx+30,wy+322,180,58);
-    _keys[10].SetBounds(wx+312,wy+322,86,58); // Decimal point
-    _keys[11].SetBounds(wx+218,wy+322,86,58); // Minus, including negative exponents
-    _keys[12].SetBounds(wx+312,wy+124,86,58); // Scientific notation
-    _keys[13].SetBounds(wx+430,wy+124,140,58);_keys[13].SetText("Back");
-    _keys[14].SetBounds(wx+430,wy+190,140,58);_keys[14].SetText("Clear");
-    _keys[15].SetBounds(wx+430,wy+322,140,58);
-    _keys[16].SetBounds(wx+430,wy+256,140,58);_keys[16].SetText("Cancel");
-    _editor.SetBounds(0,0,800,480);_editor.SetVisible(false);AddChild(&_editor);
     _tabs.AddTab("Graph");_tabs.AddTab("Data");_tabs.AddTab("Scale");
     _tabs.SetBounds(8,4,480,44);AddChild(&_tabs);
     _otherState.SetIV(true);
@@ -59,7 +37,7 @@ void GraphPage::SetOnBack(ButtonClickHandler handler) {_buttons[5].SetOnClick(ha
 void GraphPage::SetOnHome(ButtonClickHandler handler) {_buttons[6].SetOnClick(handler);}
 void GraphPage::Open(bool iv)
 {
-    Panel::TouchEnd(-1,-1);_drag=false;_editing=-1;_editor.SetVisible(false);
+    Panel::TouchEnd(-1,-1);_drag=false;
     if(!_initialized)
     {
         switch(_system->GetMeasureMode()) {
@@ -130,18 +108,7 @@ void GraphPage::Layout()
         _buttons[12+static_cast<unsigned>(_state.iv?_system->GetGraphSettings().ivStyle:_system->GetGraphSettings().style)].SetBackgroundColor(Theme::SourceBlue);
         Configure(17,"Clear measurement buffer",448,326,322,44);
     }
-    else if(_tabs.GetSelectedIndex()==2)
-    {
-        char number[32];
-        Format(_state.X().start,_state.iv?"V":"s",number,sizeof(number));snprintf(text,sizeof(text),"X start: %s",number);Configure(11,text,24,146,350,48);
-        Format(_state.X().division,_state.iv?"V":"s",number,sizeof(number));snprintf(text,sizeof(text),"X / div: %s",number);Configure(12,text,410,146,366,48);
-        Format(_state.y[_state.selected].start,units[_state.selected],number,sizeof(number));snprintf(text,sizeof(text),"Y start: %s",number);Configure(13,text,24,218,350,48);
-        Format(_state.y[_state.selected].division,units[_state.selected],number,sizeof(number));snprintf(text,sizeof(text),"Y / div: %s",number);Configure(14,text,410,218,366,48);
-        Configure(15,"Step scrolling",24,304,216,44);Configure(16,"Full buffer",252,304,216,44);
-        _buttons[_state.scrolling?15:16].SetBackgroundColor(Theme::SourceBlue);
-        Format(_state.windowSeconds,"s",number,sizeof(number));snprintf(text,sizeof(text),"%s: %s",_state.scrolling?(_state.automaticWindow?"Auto window":"Window"):"Min span",number);Configure(17,text,480,304,296,44);
-        if(_state.iv) {_buttons[15].SetEnabled(false);_buttons[16].SetEnabled(false);_buttons[17].SetEnabled(false);}
-    }
+
 }
 void GraphPage::Format(double value,const char* unit,char* text,size_t size)
 {
@@ -173,13 +140,6 @@ void GraphPage::Action(unsigned id)
             else _system->SetGraphStyle(static_cast<GraphStyle>(id-12));
         }
         else if(id==17) {_system->ClearMeasurementBuffer();ReadBuffer();}
-    }
-    else if(_tabs.GetSelectedIndex()==2)
-    {
-        if(_state.iv) return;
-        if(id>=11 && id<=14) Edit(id-11);
-        else if(id==15 || id==16) {_state.scrolling=id==15;_state.X().automatic=true;}
-        else if(id==17) Edit(4);
     }
     Layout();
 }
@@ -225,10 +185,14 @@ void GraphPage::ClearAdditional(void* context) {
     page->ReadBuffer();page->Layout();
 }
 int GraphPage::PlotHeight() const {return plotH;}
-bool GraphPage::InPlot(int x,int y) const {return x>=plotX && x<=plotX+plotW && y>=plotY && y<=plotY+PlotHeight();}
+int GraphPage::PlotWidth() const {
+    // Reserve a compact right-axis margin for the second quantity.
+    return !_state.iv && AdditionalQuantity()>=0 ? 800-plotX-100 : plotW;
+}
+bool GraphPage::InPlot(int x,int y) const {return x>=plotX && x<=plotX+PlotWidth() && y>=plotY && y<=plotY+PlotHeight();}
 void GraphPage::MoveCursor(int x,int y)
 {
-    const double nx=fmax(0,fmin(1,(x-plotX)/static_cast<double>(plotW)));
+    const double nx=fmax(0,fmin(1,(x-plotX)/static_cast<double>(PlotWidth())));
     const double ny=fmax(0,fmin(1,1-(y-plotY)/static_cast<double>(PlotHeight())));
     if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) _state.cursorX[_state.cursor]=nx;
     if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) _state.cursorY[_state.cursor]=ny;
@@ -246,7 +210,7 @@ bool GraphPage::HandleMultiTouch(const TouchFrame& frame,bool allowStart)
     {
         _multiBlocked=true;_pinching=false;_drag=false;
         Panel::TouchEnd(-1,-1); // Cancel button presses, never activate on release.
-        if(IsVisible() && IsEnabled() && _editing<0 && _tabs.GetSelectedIndex()==0 && frame.count==2 &&
+        if(IsVisible() && IsEnabled() && _tabs.GetSelectedIndex()==0 && frame.count==2 &&
            InPlot(frame.points[0].x,frame.points[0].y) && InPlot(frame.points[1].x,frame.points[1].y))
         {
             const auto& a=frame.points[0];const auto& b=frame.points[1];
@@ -255,7 +219,7 @@ bool GraphPage::HandleMultiTouch(const TouchFrame& frame,bool allowStart)
             _pinchDistance=hypot(_pinchStartDx,_pinchStartDy);
             _pinching=_pinchDistance>=16;
             _pinchIds[0]=a.id;_pinchIds[1]=b.id;
-            _pinchX=((a.x+b.x)*0.5-plotX)/plotW;
+            _pinchX=((a.x+b.x)*0.5-plotX)/PlotWidth();
             _pinchY=1-((a.y+b.y)*0.5-plotY)/PlotHeight();
         }
     }
@@ -289,7 +253,6 @@ void GraphPage::TouchStart(int16_t x,int16_t y)
 {
     if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
-    if(_editing>=0) {_editor.TouchStart(x,y);return;}
     _drag=_tabs.GetSelectedIndex()==0 && InPlot(x,y);_lastX=x;_lastY=y;
     if(_drag) {if(_info==2 && _state.cursorMode!=GraphState::Off) MoveCursor(x,y);}
     else Panel::TouchStart(x,y);
@@ -297,11 +260,10 @@ void GraphPage::TouchStart(int16_t x,int16_t y)
 void GraphPage::TouchMove(int16_t x,int16_t y)
 {
     if(_measurePopup && _measurePopup->IsOpen()) return;
-    if(_editing>=0) {_editor.TouchMove(x,y);return;}
     if(_drag)
     {
         if(_info==2 && _state.cursorMode!=GraphState::Off) MoveCursor(x,y);
-        else if(x!=_lastX || y!=_lastY) _state.Pan((x-_lastX)/static_cast<double>(plotW),(y-_lastY)/static_cast<double>(PlotHeight()));
+        else if(x!=_lastX || y!=_lastY) _state.Pan((x-_lastX)/static_cast<double>(PlotWidth()),(y-_lastY)/static_cast<double>(PlotHeight()));
         _lastX=x;_lastY=y;
     }
     else Panel::TouchMove(x,y);
@@ -310,58 +272,15 @@ void GraphPage::TouchEnd(int16_t x,int16_t y)
 {
     if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
-    if(_editing>=0)
-    {
-        int key=-1;for(unsigned i=0;i<17;++i) if(_keys[i].IsPressed() && _keys[i].Contains(x,y)) key=i;
-        _editor.TouchEnd(x,y);if(key>=0) EditorKey(key);return;
-    }
     if(_drag) {TouchMove(x,y);_drag=false;return;}
     int id=-1;
     for(unsigned i=0;i<29;++i) if(_buttons[i].IsVisible() && _buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
     Panel::TouchEnd(x,y);
     if(id>=0 && id!=5 && id!=6) Action(id);
 }
-void GraphPage::Edit(unsigned target)
-{
-    _editing=target;_error="";_replaceInput=true;_drag=false;ClearFocus();
-    GD.RequestBackdropCapture();
-    double value=target==4?_state.windowSeconds:target==0?_state.X().start:target==1?_state.X().division:target==2?_state.y[_state.selected].start:_state.y[_state.selected].division;
-    if(_state.iv) {const auto& range=target<2?_state.X():_state.y[GraphState::Current];
-        value=range.ToValue(range.start+((target%2)?range.division*(target<2?GraphState::XDivisions:GraphState::YDivisions):0));}
-    snprintf(_input,sizeof(_input),"%.8g",value);_editor.SetVisible(true);
-}
-void GraphPage::EditorKey(unsigned key)
-{
-    if(key==16) {_editing=-1;_editor.SetVisible(false);Layout();return;}
-    if(key==15)
-    {
-        char* end=nullptr;const double value=strtod(_input,&end);
-        bool valid=end!=_input && *end=='\0' && isfinite(value);
-        if(valid && _editing==4) {valid=value>=0.001 && value<=1e8;if(valid) {_state.SetWindowSeconds(value);_state.X().automatic=true;}}
-        else if(valid && _state.iv) valid=_state.SetBounds(_editing<2,(_editing%2)==1,value);
-        else if(valid) valid=_state.SetManual(_editing<2,(_editing%2)==1,value);
-        if(!valid) {_error=_state.iv?"Min < Max; logarithmic bounds must be positive.":"Invalid value: divisions must be positive.";return;}
-        _editing=-1;_editor.SetVisible(false);Layout();return;
-    }
-    if(key==14) {_input[0]='\0';_replaceInput=false;}
-    else if(key==13) {const size_t length=strlen(_input);if(length) _input[length-1]='\0';_replaceInput=false;}
-    else
-    {
-        if(_replaceInput) {_input[0]='\0';_replaceInput=false;}
-        const size_t length=strlen(_input);
-        if(length+1<sizeof(_input)) {_input[length]=keyNames[key][0];_input[length+1]='\0';}
-    }
-    _error="";
-}
 void GraphPage::Draw()
 {
     if(!IsVisible()) return;
-    if(_editing>=0)
-    {
-        // Keep the original page visible as one bitmap, not a second set of widgets.
-        GD.DrawCapturedBackdrop();
-        DrawEditor();return;
-    }
     ReadBuffer();Layout();
     char status[64];
     if(_state.iv) {
@@ -373,31 +292,11 @@ void GraphPage::Draw()
     }
     GD.SaveContext();GD.VertexFormat(0);GD.ColorRGB(Theme::TabActive);GD.LineWidth(32);
     GD.Begin(LINES);GD.Vertex2f(8,46);GD.Vertex2f(792,46);GD.RestoreContext();
-    _editor.SetVisible(false);
     if(_tabs.GetSelectedIndex()==0) {
         // Finish controls/info before budgeting curves. They do not overlap
         // the plot/axes; only cursors and subsequent traces remain afterward.
         Panel::Draw();DrawInfo();DrawGraph();
     } else {DrawSettings();Panel::Draw();}
-}
-void GraphPage::DrawEditor()
-{
-    const int wx=(800-Theme::NumericPopupWidth)/2,wy=(480-Theme::NumericPopupHeight)/2;
-    GD.DrawModalWindow(0,0,800,480,wx,wy,Theme::NumericPopupWidth,Theme::NumericPopupHeight,
-                       Theme::PopupBackdrop,Theme::PopupBorder,Theme::PopupBackground);
-    const char* titles[]={"X START","X PER DIVISION","Y START","Y PER DIVISION","TIME WINDOW"};
-    const char* ivTitles[]={"X MIN","X MAX","Y MIN","Y MAX"};
-    const char* unit=_editing==4?"s":_editing<2?(_state.iv?"V":"s"):units[_state.selected];
-    char title[80];snprintf(title,sizeof(title),"SET %s [%s]",_state.iv?ivTitles[_editing]:titles[_editing],unit);
-    Text(400,wy+28,title,Theme::HeaderText,Theme::FontPopupTitle,OPT_CENTERX);
-    GD.SaveContext();GD.VertexFormat(0);GD.LineWidth(16);
-    GD.ColorRGB(0xF0F0E0);GD.Begin(RECTS);GD.Vertex2f(wx+28,wy+60);GD.Vertex2f(wx+572,wy+116);
-    GD.ColorRGB(0x0A0A0A);GD.Begin(RECTS);GD.Vertex2f(wx+34,wy+66);GD.Vertex2f(wx+566,wy+110);
-    GD.RestoreContext();
-    Text(wx+46,wy+88,_input,Theme::ValueGreen,strlen(_input)>22?26:strlen(_input)>16?28:Theme::FontPopupInput,OPT_CENTERY);
-    Text(400,wy+392,*_error?_error:"Base units; E = exponent (e.g. 1E-6)",
-         *_error?0xFF6060:Theme::ToolbarText,26,OPT_CENTERX);
-    _editor.Draw();
 }
 uint32_t GraphPage::CurveColor(unsigned quantity) const
 {
@@ -412,13 +311,15 @@ void GraphPage::DrawGraph()
         char legend[48];snprintf(legend,sizeof(legend),"%s [Y]",names[_state.selected]);
         Text(plotX,96,legend,CurveColor(_state.selected),28);
         const int second=AdditionalQuantity();
-        if(second>=0) Text(plotX+256,96,names[second],colors[second],28);
+        if(second>=0) {
+            Text(796,96,names[second],colors[second],28,OPT_RIGHTX);
+        }
     }
     const auto& xr=_state.X();
 #if ASMU_UI_TIMING
     UiTiming::PlotWindow(xr.start);
 #endif
-    const GraphPlot::Layout area{plotX,plotY,plotW,PlotHeight(),4,14,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText,_state.iv,false};
+    const GraphPlot::Layout area{plotX,plotY,PlotWidth(),PlotHeight(),4,14,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText,_state.iv,false,_state.iv?-1:AdditionalQuantity(),796};
     const bool any=GraphPlot::Draw(_state,_samples,_system->Buffer,(_state.iv?_system->GetGraphSettings().ivStyle:_system->GetGraphSettings().style),area,colors,
         _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->HasSweepHistory());
     if(!any) Text(360,204,_count?"No visible valid curve":"Buffer empty",0xAAAAAA,26);
@@ -426,9 +327,9 @@ void GraphPage::DrawGraph()
     {
         GD.SaveContext();GD.VertexFormat(0);GD.LineWidth(12);GD.Begin(LINES);
         GD.ColorRGB(Theme::GraphCursor);
-        const int x=plotX+_state.cursorX[0]*plotW,y=plotY+(1-_state.cursorY[0])*PlotHeight();
+        const int x=plotX+_state.cursorX[0]*PlotWidth(),y=plotY+(1-_state.cursorY[0])*PlotHeight();
         if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(x,plotY);GD.Vertex2f(x,plotY+PlotHeight());}
-        if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(plotX,y);GD.Vertex2f(plotX+plotW,y);}
+        if(_state.cursorMode==GraphState::Horizontal || _state.cursorMode==GraphState::Cross) {GD.Vertex2f(plotX,y);GD.Vertex2f(plotX+PlotWidth(),y);}
         GD.RestoreContext();
     }
 }
@@ -490,18 +391,34 @@ void GraphPage::DrawSettings()
         Text(24,112,"Data source: Active Buffer (timestamped measurements)",Theme::SourceBlue,27);
         Text(24,142,"Select the main and optional second measurement.");
         Text(24,222,"Display style:");Text(24,300,"X-Axis: Time");
-        Text(24,402,"Separate Y scales; [Y] marks the main axis.");
+        Text(24,402,"Main Y axis: left. Second Y axis: right.");
         Text(24,438,"At most two curves. None hides only the second curve.");
     }
     else if(_tabs.GetSelectedIndex()==2)
     {
-        Text(24,108,"Manual scale: tap a value to enter start / units per division.",Theme::SourceBlue,27);
-        Text(24,282,"Time axis:");
-        Text(24,386,"One finger pans; two fingers zoom. AUTO SCALE resets.");
-        Text(24,420,"AUTO SCALE restores automatic axes. Settings survive tab changes.");
-        char capacityText[80];
-        snprintf(capacityText,sizeof(capacityText),"Full buffer = retained measurements (maximum %u readings).",
-                 static_cast<unsigned>(_system->Buffer.GetCapacity()));
-        Text(24,452,capacityText,0xAAAAAA);
+        Text(24,108,"X: Time [s]",Theme::ToolbarText);
+        char text[80],low[24],high[24];
+        const auto& x=_state.X();
+        Format(x.start,"s",low,sizeof(low));
+        Format(x.start+x.division*GraphState::XDivisions,"s",high,sizeof(high));
+        snprintf(text,sizeof(text),"%s to %s",low,high);Text(24,158,text);
+        const unsigned q=_state.selected;
+        snprintf(text,sizeof(text),"Y: %s [%s]",names[q],units[q]);
+        Text(410,108,text,colors[q]);
+        const auto& y=_state.y[q];
+        Format(y.start,units[q],low,sizeof(low));
+        Format(y.start+y.division*GraphState::YDivisions,units[q],high,sizeof(high));
+        snprintf(text,sizeof(text),"%s to %s",low,high);Text(410,158,text);
+        const int second=AdditionalQuantity();
+        if(second>=0) {
+            snprintf(text,sizeof(text),"Second: %s [%s]",names[second],units[second]);
+            Text(24,226,text,colors[second]);
+            const auto& y2=_state.y[second];
+            Format(y2.start,units[second],low,sizeof(low));
+            Format(y2.start+y2.division*GraphState::YDivisions,units[second],high,sizeof(high));
+            snprintf(text,sizeof(text),"%s to %s",low,high);Text(24,276,text);
+        }
+        Text(24,338,"Automatic time window; step scrolling.");
+        Text(24,382,"Pan / zoom to inspect; AUTO SCALE to reset.");
     }
 }

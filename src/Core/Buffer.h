@@ -17,6 +17,10 @@ public:
     template<size_t N> BufferView(const BufferSample (&samples)[N])
         : BufferView(samples,static_cast<uint16_t>(N)) {}
     uint16_t Count() const {return _count;}
+    bool SameStorage(const BufferView& other) const {
+        return _first==other._first && _second==other._second &&
+            _firstCount==other._firstCount && _count==other._count;
+    }
     // Caller must keep index below Count(). No sample is copied.
     const BufferSample& operator[](uint16_t index) const {
         return index<_firstCount?_first[index]:_second[index-_firstCount];
@@ -53,6 +57,9 @@ public:
     void AddSample(const BufferSample& sample);
 
     BufferStatistics GetStatistics(BufferQuantity quantity) const;
+#ifdef ASMU_CACHE_TEST
+    mutable unsigned statisticsScans=0;
+#endif
 
     bool IsEmpty() const;
     uint16_t GetCount() const;
@@ -81,6 +88,12 @@ public:
     float GetCurrentPeakToPeak() const;
 
 private:
+#ifdef ASMU_CACHE_TEST
+    friend struct CacheTestAccess;
+#endif
+    // Derived values only; every publication invalidates all quantities.
+    mutable BufferStatistics _statistics[4] = {};
+    mutable uint8_t _statisticsValid = 0;
     BufferSample _samples[Capacity];
     uint16_t _head;
     uint16_t _count;

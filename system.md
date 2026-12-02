@@ -1,5 +1,48 @@
 # A-SMU System Rules
 
+## Zeitgraph: SCALE vereinfacht - 02.12.2026
+
+SCALE zeigt wie beim U/I-Graph nur Informationen: aktuelle X-/Y-Grenzen
+einschliesslich der optionalen zweiten Messgroesse. Manuelle Zahlenfelder,
+Zeitfensterwahl und Step-scrolling/Full-buffer-Schalter sind entfernt, ebenso
+der nicht mehr benoetigte graphlokale Zahleneditor. AUTO SCALE, Pan/Zoom und
+das automatische schrittweise Zeitfenster bleiben erhalten. Die generischen
+GraphState-Achsenfunktionen bleiben fuer Berechnung und Tests verfuegbar.
+Bei zwei Zeitkurven zeigt der gemeinsame Renderer links die Hauptmessgroesse
+und rechts die zweite Messgroesse mit jeweils eigener Skalierung, Einheit und
+Messfarbe. Die zweite Legende zeigt nur den Namen ohne "[right]"; ihre
+Achsenwerte verwenden wie links die Schrift 26. Der linke Plotrand liegt bei
+104 Pixeln, rechts bleiben bei zwei Kurven 100 Pixel fuer die Achse. Damit ist
+der Plot 596 statt 528 Pixel breit; mit einer Kurve und im U/I-Graph 668 statt
+636 Pixel. Cursor, Pan, Pinch und Hit-Test verwenden dieselbe Plotgeometrie.
+
+## Graph- und Statistikcaches - 02.12.2026
+
+- BufferClass besitzt vier lazy berechnete Statistik-Ergebnisse, keine weiteren
+  Messdaten. AddSample invalidiert alle Ergebnisse auch bei Ringueberschreibung.
+  Reset/Clear setzt Ergebnisse und Gueltigkeitsmaske vollstaendig zurueck.
+  Welford-Reihenfolge, double-Akkumulatoren und bisherige Ergebnistypen bleiben erhalten.
+- GraphState cached nur Extrema der benoetigten sichtbaren/ausgewaehlten Achsen.
+  Bufferidentitaet, Resetgeneration und TotalSamples sichern den Datenstand;
+  Zeitursprung, effektiver X-Ausschnitt und Log-Transformation sichern den Bezug
+  zur Ansicht. Die bestehende Fit-/Hystereselogik laeuft weiterhin.
+  Lineares I(V) verwendet gemeinsame Extrema aller gueltigen U/I-Paare.
+- Versteckte Graphen beobachten Clear beim naechsten Resolve, loeschen dann alle
+  Cachewerte vor einer Verwendung und fuehren die bestehende Achsen-Resetlogik aus.
+  Das gilt auch bei zwischenzeitlicher Wiederbefuellung auf dieselbe Samplezahl.
+  Unversionierte oder partielle BufferViews werden nicht wiederverwendbar gecached.
+- Pan schaltet nur sichtbare und ausgewaehlte Y-Achsen auf manuell. Ausgeblendete
+  automatische Achsen werden beim Einblenden aktuell berechnet. Manuelle Ansichten
+  sowie die unabhaengigen Graph-/I(V)-Zustaende bleiben erhalten.
+- Testzaehler und Cache-Inspektion sind ausschliesslich mit ASMU_CACHE_TEST aktiv.
+  Regressionen pruefen Treffer ohne neue Scans, Ringablauf, Clear inklusive leerer
+  Cachewerte, gleiche Zaehler nach Reset, Teilansichten, Logwechsel und I(V).
+- Pico-Build-Vergleich (gleiche Konfiguration, ASMU_UI_TIMING=1): RAM 153908 ->
+  154388 Byte (+480), Flash 248072 -> 249024 Byte (+952). Keine weiteren
+  Messpuffer, keine Aenderung an Core-Zustaendigkeiten oder Rendering.
+  Prototype-Laufzeitvergleich steht noch aus: gleiche Daten/NPLC und Ansichten,
+  PlotPrepare/Draw/Loop-Gap jeweils bei ruhendem und laufendem vollen Ring messen.
+
 ## Graph-Zoom-Korrektur - 01.12.2026
 
 Ausgeblendete Messgroessen duerfen den Zoom der sichtbaren Kurve nicht

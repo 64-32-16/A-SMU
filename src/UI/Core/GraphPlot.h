@@ -10,6 +10,7 @@ struct Layout {
     int x,y,width,height,yLabelX,xLabelOffset;
     uint32_t xLabelColor;
     bool iv=false,compact=false;
+    int secondQuantity=-1,rightLabelX=0;
 };
 inline bool Draw(const GraphState& state,BufferView samples,const BufferClass& buffer,
                  GraphStyle style,const Layout& area,const uint32_t colors[4],bool showEverySample) {
@@ -25,6 +26,17 @@ inline bool Draw(const GraphState& state,BufferView samples,const BufferClass& b
         GD.ColorRGB(colors[state.selected]);
         GD.cmd_text(area.yLabelX,area.y+area.height-i*area.height/GraphState::YDivisions,
                     26,OPT_CENTERY,label);
+    }
+    if(!area.iv && area.secondQuantity>=0 && area.secondQuantity<4 &&
+       static_cast<unsigned>(area.secondQuantity)!=state.selected &&
+       state.IsCurveVisible(area.secondQuantity)) {
+        const unsigned q=area.secondQuantity;
+        for(unsigned i=0;i<=GraphState::YDivisions;i+=yStep) {
+            GraphState::FormatAxis(state.y[q],GraphState::YDivisions,i,units[q],label,sizeof(label));
+            GD.ColorRGB(colors[q]);
+            GD.cmd_text(area.rightLabelX,area.y+area.height-i*area.height/GraphState::YDivisions,
+                        26,OPT_RIGHTX|OPT_CENTERY,label);
+        }
     }
     for(unsigned i=0;i<=GraphState::XDivisions;i+=2) {
         if(area.iv) GraphState::FormatAxis(xr,GraphState::XDivisions,i,"V",label,sizeof(label));

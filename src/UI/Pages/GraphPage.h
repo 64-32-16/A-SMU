@@ -31,13 +31,11 @@ private:
     uint32_t CurveColor(unsigned quantity) const;
     void DrawInfo();
     void DrawSettings();
-    void Edit(unsigned target);
-    void EditorKey(unsigned key);
-    void DrawEditor();
     void Configure(unsigned id,const char* text,int x,int y,int w,int h=38);
     void ReadBuffer();
     bool InPlot(int x,int y) const;
     int PlotHeight() const;
+    int PlotWidth() const;
     void MoveCursor(int x,int y);
     static MeasureMode ReadQuantity(void* context);
     static void SelectQuantity(void* context,MeasureMode mode);
@@ -53,12 +51,6 @@ private:
     GraphState _otherState; // Separate viewports; both consume the same non-owning buffer view.
     Button _buttons[29];
     char _captions[29][56] = {};
-    Panel _editor;
-    Button _keys[17];
-    char _input[32] = {};
-    const char* _error = "";
-    int _editing = -1;
-    bool _replaceInput = false;
     bool _initialized = false;
     TabControl _tabs;
     uint8_t _info = 0;

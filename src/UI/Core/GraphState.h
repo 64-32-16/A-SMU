@@ -36,7 +36,7 @@ public:
     void SetLogarithmic(bool xAxis,bool enabled);
     bool SetBounds(bool xAxis,bool upper,double value);
     bool ValidAxis(const PlotRange& range,unsigned divisions) const;
-    // Compact single-quantity views can skip unused Y-axis scans.
+    // Only visible/selected axes are resolved; compact views can select just one.
     void Resolve(BufferView samples, bool selectedOnly=false);
     void Resolve(const BufferSample* samples, uint16_t count) {Resolve(BufferView(samples,count));}
     void Resolve(const BufferClass& buffer, BufferView samples, uint32_t pairTimeUs=0,
@@ -71,7 +71,24 @@ public:
     };
     uint32_t timeOrigin = 0;
     bool hasOrigin = false;
+#ifdef ASMU_CACHE_TEST
+    unsigned extremaScans=0;
+#endif
 private:
+#ifdef ASMU_CACHE_TEST
+    friend struct CacheTestAccess;
+#endif
+    struct Extrema {
+        double low=0,high=0;
+        bool valid=false,found=false,logarithmic=false;
+    };
+    Extrema _extrema[4];
+    uint64_t _cacheTotal=0;
+    double _cacheXStart=0,_cacheXDivision=0;
+    uint32_t _cacheOrigin=0;
+    bool _cacheIV=false,_cacheXLog=false;
+    void ClearExtremaCache();
+    void ResolveSamples(BufferView samples,bool selectedOnly,bool cache);
     const BufferClass* _buffer = nullptr;
     uint32_t _bufferGeneration = 0;
     bool _autoYFitted[4] = {};

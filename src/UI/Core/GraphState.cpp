@@ -33,6 +33,7 @@ void Fit(PlotRange& range, double low, double high, unsigned divisions,bool nice
 void GraphState::SetIV(bool value)
 {
     if(iv==value) return;
+    ClearExtremaCache();
     if(value)
     {
         _timeSelected=selected;
@@ -108,6 +109,7 @@ void GraphState::Resolve(const BufferClass& buffer, BufferView samples, uint32_t
     }
     // A reset must be observed even if this view was hidden while the buffer refilled.
     if(_buffer!=&buffer || _bufferGeneration!=buffer.GetResetGeneration()) {
+        ClearExtremaCache();
         _buffer=&buffer;
         _bufferGeneration=buffer.GetResetGeneration();
         hasOrigin=false;
@@ -122,10 +124,27 @@ void GraphState::Resolve(const BufferClass& buffer, BufferView samples, uint32_t
         timeOrigin=buffer.GetStartTimeMs();
         hasOrigin=true;
     }
-    Resolve(samples,selectedOnly);
+    // Cache only the authoritative full view, never an arbitrary borrowed array.
+    const bool cache=samples.SameStorage(buffer.View());
+    if(!cache || _cacheTotal!=buffer.GetTotalSamples() || _cacheIV!=iv) ClearExtremaCache();
+    _cacheTotal=buffer.GetTotalSamples();_cacheIV=iv;
+    ResolveSamples(samples,selectedOnly,cache);
 }
 
 void GraphState::Resolve(BufferView samples, bool selectedOnly)
+{
+    ClearExtremaCache();
+    ResolveSamples(samples,selectedOnly,false);
+}
+
+void GraphState::ClearExtremaCache()
+{
+    for(auto& extrema:_extrema) extrema=Extrema{};
+    _cacheTotal=0;_cacheOrigin=0;_cacheXStart=0;_cacheXDivision=0;
+    _cacheIV=false;_cacheXLog=false;
+}
+
+void GraphState::ResolveSamples(BufferView samples,bool selectedOnly,bool cache)
 {
     const uint16_t count=samples.Count();
     if(count == 0) {for(auto& fitted:_autoYFitted) fitted=false;return;}
@@ -134,18 +153,29 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
         for(auto& fitted:_autoYFitted) fitted=false;
     }
     if(iv && !X().logarithmic && !y[Current].logarithmic) {
+        if(!X().automatic && !y[Current].automatic) return;
         // Fit both axes from the same complete set of valid measured pairs.
         // Never clip Y against a stale X viewport or freeze a partial sweep fit.
-        bool found=false;double xmin=0,xmax=0,ymin=0,ymax=0;
-        for(uint16_t n=0;n<count;++n) {
-            double voltage,current;
-            if(!Value(samples[n],Voltage,voltage) || !Value(samples[n],Current,current)) continue;
-            if(!found) {xmin=xmax=voltage;ymin=ymax=current;found=true;}
-            else {xmin=fmin(xmin,voltage);xmax=fmax(xmax,voltage);ymin=fmin(ymin,current);ymax=fmax(ymax,current);}
+        auto& vx=_extrema[Voltage];auto& iy=_extrema[Current];
+        if(!cache || !vx.valid || !iy.valid || vx.logarithmic || iy.logarithmic) {
+            vx=Extrema{};iy=Extrema{};
+#ifdef ASMU_CACHE_TEST
+            ++extremaScans;
+#endif
+            for(uint16_t n=0;n<count;++n) {
+                double voltage,current;
+                if(!Value(samples[n],Voltage,voltage) || !Value(samples[n],Current,current)) continue;
+                if(!vx.found) {vx.low=vx.high=voltage;iy.low=iy.high=current;vx.found=iy.found=true;}
+                else {
+                    vx.low=fmin(vx.low,voltage);vx.high=fmax(vx.high,voltage);
+                    iy.low=fmin(iy.low,current);iy.high=fmax(iy.high,current);
+                }
+            }
+            vx.valid=iy.valid=cache;
         }
-        if(found) {
-            if(X().automatic) Fit(X(),xmin,xmax,XDivisions);
-            if(y[Current].automatic) Fit(y[Current],ymin,ymax,YDivisions);
+        if(vx.found) {
+            if(X().automatic) Fit(X(),vx.low,vx.high,XDivisions);
+            if(y[Current].automatic) Fit(y[Current],iy.low,iy.high,YDivisions);
         }
         return;
     }
@@ -178,18 +208,35 @@ void GraphState::Resolve(BufferView samples, bool selectedOnly)
             if(found) Fit(X(),low,high,XDivisions);
         }
     }
+    // X is resolved first: NPLC, scrolling, manual bounds and pan all enter here.
+    if(!cache || iv || _cacheOrigin!=timeOrigin || _cacheXStart!=X().start ||
+       _cacheXDivision!=X().division || _cacheXLog!=X().logarithmic) {
+        for(auto& extrema:_extrema) extrema=Extrema{};
+        _cacheOrigin=timeOrigin;_cacheXStart=X().start;
+        _cacheXDivision=X().division;_cacheXLog=X().logarithmic;
+    }
     for(unsigned q=0;q<4;++q)
     {
-        if(!y[q].automatic || (selectedOnly && q!=selected)) continue;
-        bool found=false;double low=0,high=0;
-        for(uint16_t n=0;n<count;++n)
-        {
-            double v, px=X().ToPlot(iv ? samples[n].Voltage : Time(samples[n],timeOrigin));
-            if(!isfinite(px) || px<X().start || px>X().start+X().division*XDivisions ||
-               !Value(samples[n],static_cast<Quantity>(q),v) || !isfinite(v=y[q].ToPlot(v))) continue;
-            if(!found) low=high=v; else { low=fmin(low,v); high=fmax(high,v); } found=true;
+        if(!y[q].automatic || (selectedOnly ? q!=selected : (!IsCurveVisible(q) && q!=selected))) continue;
+        auto& extrema=_extrema[q];
+        if(!extrema.valid || extrema.logarithmic!=y[q].logarithmic) {
+            extrema=Extrema{};extrema.logarithmic=y[q].logarithmic;
+#ifdef ASMU_CACHE_TEST
+            ++extremaScans;
+#endif
+            for(uint16_t n=0;n<count;++n)
+            {
+                double v, px=X().ToPlot(iv ? samples[n].Voltage : Time(samples[n],timeOrigin));
+                if(!isfinite(px) || px<X().start || px>X().start+X().division*XDivisions ||
+                   !Value(samples[n],static_cast<Quantity>(q),v) || !isfinite(v=y[q].ToPlot(v))) continue;
+                if(!extrema.found) extrema.low=extrema.high=v;
+                else {extrema.low=fmin(extrema.low,v);extrema.high=fmax(extrema.high,v);}
+                extrema.found=true;
+            }
+            extrema.valid=cache && !iv;
         }
-        if(found) {
+        const double low=extrema.low,high=extrema.high;
+        if(extrema.found) {
             const double top=y[q].start+y[q].division*YDivisions;
             if(tightYAxis) {
                 // Keep a stable range until data escapes or occupies less than 75%.
@@ -272,7 +319,7 @@ bool GraphState::Pan(double dx, double dy)
     }
     // Commit together only after every affected range has passed validation.
     X().start=startX;X().automatic=false;
-    for(unsigned q=0;q<4;++q) {y[q].start=starts[q];y[q].automatic=false;}
+    for(unsigned q=0;q<4;++q) if(IsCurveVisible(q) || q==selected) {y[q].start=starts[q];y[q].automatic=false;}
     return true;
 }
 

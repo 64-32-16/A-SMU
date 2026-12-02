@@ -19,6 +19,9 @@
 #include "UI/Core/Theme.h"
 
 static std::vector<std::string> texts;
+struct AxisLabel {int x,y;uint32_t color;uint16_t options;byte font;std::string text;};
+static std::vector<AxisLabel> axisLabels;
+static uint32_t drawingColor=0;
 GDClass GD; BeeperClass Beeper;
 BeeperClass::BeeperClass() {} void BeeperClass::Click() {}
 static unsigned captures=0, backdropDraws=0;
@@ -27,13 +30,17 @@ bool GDClass::DrawCapturedBackdrop() {++backdropDraws;return true;}
 static unsigned modalDraws=0, nativeButtons=0, compactButtons=0, flatButtons=0, customButtons=0;
 void GDClass::DrawModalWindow(int16_t,int16_t,int16_t,int16_t,int16_t,int16_t,int16_t w,int16_t h,uint32_t,uint32_t,uint32_t) {assert(w==600 && h==430);++modalDraws;}
 void GDClass::ColorA(byte) {}
-void GDClass::ColorRGB(uint32_t) {} void GDClass::Begin(Primitive) {}
+void GDClass::ColorRGB(uint32_t color) {drawingColor=color;} void GDClass::Begin(Primitive) {}
 void GDClass::PointSize(uint16_t) {}
 void GDClass::LineWidth(uint16_t) {} void GDClass::Vertex2f(int16_t,int16_t) {}
 void GDClass::VertexFormat(byte) {} void GDClass::SaveContext() {} void GDClass::RestoreContext() {}
 static uint32_t lastForeground=0;
 void GDClass::cmd_fgcolor(uint32_t color) {lastForeground=color;}
-void GDClass::cmd_text(int16_t,int16_t,byte,uint16_t,const char* s) {texts.push_back(s);}
+void GDClass::cmd_text(int16_t x,int16_t y,byte font,uint16_t options,const char* s) {
+    texts.push_back(s);
+    if((x==4 || x==796) && y>=128 && y<=368)
+        axisLabels.push_back({x,y,drawingColor,options,font,s});
+}
 void GDClass::cmd_button(int16_t,int16_t,uint16_t,uint16_t,byte,uint16_t options,const char* s) {++nativeButtons;if(options&OPT_FLAT) ++flatButtons;texts.push_back(s);}
 void GDClass::DrawSolidRoundedRect(int16_t,int16_t,int16_t,int16_t,uint16_t,uint32_t) {++compactButtons;}
 void GDClass::DrawRoundedGradientRect(int16_t,int16_t,int16_t,int16_t,uint16_t,uint32_t,uint32_t) {++customButtons;}
@@ -47,14 +54,14 @@ static std::vector<PlotPoint> lastPoints;
 static PlotRange lastX,lastY;
 static bool lastLines=false,lastDots=false,lastPreferVectors=false;
 static unsigned traceCalls=0;
-static int lastTraceHeight=0;
+static int lastTraceHeight=0,lastTraceWidth=0;
 static uint32_t lastTraceColor=0;
 void GDClass::DrawPlotSeries(int16_t,int16_t,int16_t,int16_t,const PlotPoint* p,uint16_t count,
                              const PlotRange& xr,const PlotRange& yr,uint32_t,bool lines,bool dots,uint8_t,uint8_t)
 { assert(count<=GraphState::MaxPoints);assert(xr.division>0 && yr.division>0);lastPoints.assign(p,p+count);lastX=xr;lastY=yr;lastLines=lines;lastDots=dots; }
-bool GDClass::DrawPlotTrace(int16_t,int16_t,int16_t,int16_t height,const PlotPointSource& source,
+bool GDClass::DrawPlotTrace(int16_t,int16_t,int16_t width,int16_t height,const PlotPointSource& source,
                             const PlotRange& xr,const PlotRange& yr,uint32_t color,bool lines,bool dots,bool preferVectors) {
-    lastTraceHeight=height;lastPreferVectors=preferVectors;
+    lastTraceHeight=height;lastTraceWidth=width;lastPreferVectors=preferVectors;
     ++traceCalls;
     lastTraceColor=color;lastPoints.clear();bool any=false;
     for(uint16_t i=0;i<source.count;++i) {auto point=source.read(source.context,i);lastPoints.push_back(point);any|=point.valid;}
@@ -207,8 +214,142 @@ static void CheckVectorScroll()
     puts("PASS: vector grid shifts, ring overwrite, timestamp rollover, bounds and every clipped segment");
 }
 
+struct CacheTestAccess {
+    static void CheckCleared(const GraphState& state) {
+        for(const auto& e:state._extrema)
+            assert(!e.valid && !e.found && e.low==0 && e.high==0 && !e.logarithmic);
+    }
+    static void CheckCleared(const BufferClass& buffer) {
+        assert(buffer._statisticsValid==0);
+        for(const auto& s:buffer._statistics)
+            assert(s.Count==0 && s.Minimum==0 && s.Maximum==0 && s.Average==0 &&
+                   s.PeakToPeak==0 && s.StandardDeviation==0);
+    }
+};
+
+static void CheckExtremaCache()
+{
+    BufferClass buffer;
+    buffer.AddSample(1000,1,.01f);buffer.AddSample(2000,3,.03f);
+    GraphState graph;
+    auto resolve=[&]() {graph.Resolve(buffer,buffer.View());};
+    resolve();
+    assert(graph.extremaScans==1); // Hidden quantities are not scanned.
+    for(unsigned n=0;n<100;++n) resolve();
+    assert(graph.extremaScans==1);
+    const auto firstY=graph.y[0];
+    graph.AutoScale();resolve();
+    assert(graph.extremaScans==1 && graph.y[0].start==firstY.start && graph.y[0].division==firstY.division);
+    graph.enabled[1]=true;resolve();assert(graph.extremaScans==2);
+    graph.selected=GraphState::Current;resolve();assert(graph.extremaScans==2);
+    graph.enabled[1]=false;resolve();assert(graph.extremaScans==2); // selected axis still needed
+    graph.selected=GraphState::Voltage;
+    assert(graph.Pan(0,.1));resolve();assert(graph.extremaScans==2);
+    assert(graph.y[1].automatic); // An unused axis must not be frozen by pan.
+    graph.enabled[1]=true;resolve();assert(graph.y[1].automatic);
+    assert(graph.SetManual(true,false,0));
+    assert(graph.SetManual(true,true,.05));resolve();assert(graph.extremaScans==3);
+    assert(graph.y[1].start<=.01 && graph.y[1].start+graph.y[1].division*6>=.01);
+    graph.AutoScale();resolve();
+    buffer.AddSample(3000,10,.1f);resolve();
+    assert(graph.y[0].start+graph.y[0].division*6>=10);
+    const auto scans=graph.extremaScans;
+    resolve();assert(graph.extremaScans==scans);
+    // A changed logarithmic transform invalidates only the affected Y extrema.
+    graph.SetLogarithmic(false,true);resolve();assert(graph.extremaScans==scans+1);
+    graph.SetLogarithmic(false,false);resolve();assert(graph.extremaScans==scans+2);
+
+    // Full-buffer reference: compare cached versus uncached fits across overwrites.
+    graph=GraphState();graph.scrolling=false;
+    for(unsigned q=0;q<4;++q) graph.enabled[q]=true;
+    for(unsigned n=0;n<2u*BufferClass::Capacity+3;++n) {
+        buffer.AddSample(4000+n*10,(n%7)-3.0f,(n%5)*.01f);
+        resolve();
+        auto reference=graph;reference.Resolve(buffer.View());
+        for(unsigned q=0;q<4;++q) {
+            assert(graph.y[q].start==reference.y[q].start);
+            assert(graph.y[q].division==reference.y[q].division);
+        }
+        const auto before=graph.extremaScans;resolve();assert(graph.extremaScans==before);
+    }
+    // Reset must clear cached numeric payloads, including absent/invalid results.
+    for(unsigned q=0;q<4;++q) buffer.GetStatistics(static_cast<BufferQuantity>(q));
+    buffer.Reset();CacheTestAccess::CheckCleared(buffer);
+    resolve();CacheTestAccess::CheckCleared(graph);
+    buffer.AddSample(0,20,.02f);buffer.AddSample(1000,30,.03f);resolve();
+    const auto total=buffer.GetTotalSamples();
+    buffer.Reset();buffer.AddSample(0,-30,-.03f);buffer.AddSample(1000,-20,-.02f);
+    assert(buffer.GetTotalSamples()==total);resolve();
+    assert(graph.y[0].start<=-30 && graph.y[0].start+graph.y[0].division*6>=-20);
+    // Partial and anonymous views never reuse the full history's cache.
+    graph.Resolve(buffer,buffer.View(1));
+    assert(graph.y[0].start>-30);
+    resolve();assert(graph.y[0].start<=-30);
+    BufferSample anonymous[]={Hardware::MakeMeasurement(0,5,.1f)};
+    graph.Resolve(anonymous,1);anonymous[0].Voltage=50;graph.Resolve(anonymous,1);
+    assert(graph.y[0].start+graph.y[0].division*6>=50);
+    resolve();assert(graph.y[0].start<=-30);
+
+    GraphState iv;iv.SetIV(true);
+    iv.Resolve(buffer,buffer.View());assert(iv.extremaScans==1);
+    for(unsigned n=0;n<100;++n) iv.Resolve(buffer,buffer.View());
+    assert(iv.extremaScans==1);
+    assert(iv.Pan(.1,.1));buffer.AddSample(2000,100,1);
+    iv.Resolve(buffer,buffer.View());assert(iv.extremaScans==1); // fully manual
+    iv.AutoScale();iv.Resolve(buffer,buffer.View());assert(iv.extremaScans==2);
+    assert(iv.X().start+iv.X().division*10>=100);
+    assert(iv.y[1].start+iv.y[1].division*6>=1);
+    iv.Pan(.1,.1);buffer.Reset();iv.Resolve(buffer,buffer.View());
+    CacheTestAccess::CheckCleared(iv);assert(iv.X().automatic && iv.y[1].automatic);
+    // Empty and invalid buffers are cacheable too; no repeated failed searches.
+    buffer.AddSample(0,NAN,INFINITY);iv.Resolve(buffer,buffer.View());
+    const auto invalidScans=iv.extremaScans;iv.Resolve(buffer,buffer.View());
+    assert(iv.extremaScans==invalidScans);
+    puts("PASS: extrema cache hits, hidden axes/pan, manual bounds, transforms, ring expiry, reset payloads, same-count refill, partial views, I/V");
+}
+
 int main()
 {
+    CheckExtremaCache();
+    {
+        SystemClass system;system.Buffer.AddSample(0,1,.001f);system.Buffer.AddSample(1000,3,.002f);
+        GraphPage page(0,0,800,480);page.SetSystem(&system);page.Open();
+        const char* units[]={"V","A","W","Ohm"};
+        const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
+        for(unsigned primary=0;primary<4;++primary) {
+            SelectGraphAdditional(page,-1);SelectGraphMeasurement(page,primary);
+            for(unsigned second=0;second<4;++second) {
+                if(second==primary) continue;
+                SelectGraphAdditional(page,second);axisLabels.clear();page.Draw();
+                assert(lastTraceWidth==596 && lastTraceHeight==240 && axisLabels.size()==14);
+                assert(std::none_of(texts.begin(),texts.end(),[](const std::string& text) {return text.find("[right]")!=std::string::npos;}));
+                for(unsigned q:{primary,second}) {
+                    for(unsigned tick=0;tick<=GraphState::YDivisions;++tick) {
+                        char expected[40];GraphState::FormatAxis(page.GetGraphState().y[q],6,tick,units[q],expected,sizeof(expected));
+                        const int x=q==primary?4:796,y=368-static_cast<int>(tick)*40;
+                        const auto found=std::find_if(axisLabels.begin(),axisLabels.end(),[&](const AxisLabel& label) {
+                            return label.x==x && label.y==y && label.color==colors[q] && label.text==expected &&
+                                label.font==26 &&
+                                (q==primary || (label.options&OPT_RIGHTX));
+                        });
+                        assert(found!=axisLabels.end());
+                    }
+                }
+            }
+        }
+        // The label margin must not react as a plot gesture.
+        const auto before=page.GetGraphState().X();
+        page.TouchStart(730,200);page.TouchMove(750,220);page.TouchEnd(750,220);
+        Near(page.GetGraphState().X().start,before.start);
+        page.TouchStart(400,200);page.TouchMove(452,200);page.TouchEnd(452,200);
+        Near(page.GetGraphState().X().start,before.start-52.0/596*before.division*10);
+        SelectGraphAdditional(page,-1);axisLabels.clear();page.Draw();
+        assert(lastTraceWidth==668 && axisLabels.size()==7);
+        SelectGraphAdditional(page,GraphState::Voltage);page.Open(true);axisLabels.clear();page.Draw();
+        assert(lastTraceWidth==668 && axisLabels.size()==7);
+        page.Open(false);axisLabels.clear();page.Draw();assert(lastTraceWidth==596 && axisLabels.size()==14);
+        puts("PASS: left/right Y axes for all quantity pairs, units/colors/ticks, margin hit-test, pan width, single curve and I/V isolation");
+    }
 
     {
         BufferClass history;GraphState fixed;
@@ -741,7 +882,7 @@ int main()
     };
     TouchFrame released,one;one.count=1;one.points[0]={350,220,0};
     const auto original=page.GetGraphState().X();
-    const double anchor=(400.0-136)/636;
+    const double anchor=(400.0-104)/668;
     page.TouchStart(350,220);
     assert(page.HandleMultiTouch(fingers(350,220,450,220)));
     assert(page.HandleMultiTouch(fingers(300,220,500,220)));
@@ -826,39 +967,22 @@ int main()
     page.HandleMultiTouch(fingers(350,220,450,220));page.HandleMultiTouch(fingers(300,220,500,220));
     Near(page.GetGraphState().X().division,ivBefore.division/2);page.HandleMultiTouch(released);
     page.Open();Near(page.GetGraphState().X().division,manualDivision);
-    Press(page,2);Press(page,12);
-    auto* editor=static_cast<Panel*>(page.GetChild(29));assert(editor->IsVisible());
-    assert(modalDraws>0);
-    nativeButtons=0;compactButtons=0;flatButtons=0;customButtons=0;page.Draw();
-    assert(nativeButtons==17 && flatButtons==0 && compactButtons==0 && customButtons==0); // Only modal keys; background is a single bitmap.
-    assert(captures>0 && backdropDraws>0);
-    const unsigned capturesBefore=captures;page.Draw();assert(captures==capturesBefore);
-    const auto beforeModal=page.GetGraphState().X();
-    // Underlying HOME, tabs and multitouch cannot escape or alter a modal edit.
-    page.TouchStart(120,65);page.TouchEnd(120,65);assert(homeCalls==0 && editor->IsVisible());
-    page.TouchStart(180,24);page.TouchEnd(180,24);assert(page.GetTabs().GetSelectedIndex()==2);
-    page.HandleMultiTouch(fingers(350,220,450,220));page.HandleMultiTouch(fingers(300,220,500,220));
-    page.HandleMultiTouch(released);Near(page.GetGraphState().X().division,beforeModal.division);
-    // Use graph input dispatch for editor keys.
-    auto key=[&](unsigned index) { auto* k=editor->GetChild(index);int x=k->GetX()+10,y=k->GetY()+10;page.TouchStart(x,y);page.TouchEnd(x,y);page.Draw(); };
-    key(14);key(0);key(15);assert(editor->IsVisible()); // Zero division rejected.
-    key(14);key(1);key(15);assert(!editor->IsVisible());Near(page.GetGraphState().X().division,1);
-    Press(page,12);key(14);key(9);key(16);assert(!editor->IsVisible());Near(page.GetGraphState().X().division,1);
-    const std::string capacityHint="Full buffer = retained measurements (maximum "+
-        std::to_string(BufferClass::Capacity)+" readings).";
-    assert(std::find(texts.begin(),texts.end(),capacityHint)!=texts.end());
-    // Signed exponent input and all remaining scale targets share modal validation.
-    Press(page,11);key(14);key(11);key(1);key(12);key(11);key(3);key(15);
-    Near(page.GetGraphState().X().start,-0.001);assert(!editor->IsVisible());
-    Press(page,13);key(14);key(2);key(15);Near(page.GetGraphState().y[page.GetGraphState().selected].start,2);
-    Press(page,14);key(14);key(0);key(15);assert(editor->IsVisible());key(16);
-    Press(page,17);key(14);key(0);key(15);assert(editor->IsVisible());
-    key(14);key(1);key(12);key(11);key(3);key(15);Near(page.GetGraphState().windowSeconds,0.001);
-    assert(!editor->IsVisible());
-    Press(page,12);key(14);key(1);key(15); // Restore manual X after window editing enables autoscale.
+    // SCALE is informational like I(V), with no numeric editors or window controls.
+    Press(page,2);texts.clear();page.Draw();
+    for(unsigned id=11;id<=17;++id) assert(!page.GetChild(id)->IsVisible());
+    assert(std::find(texts.begin(),texts.end(),"X: Time [s]")!=texts.end());
+    assert(std::find(texts.begin(),texts.end(),"Y: Current [A]")!=texts.end());
+    assert(std::find(texts.begin(),texts.end(),"Second: Voltage [V]")!=texts.end());
+    const auto scaleBefore=page.GetGraphState().X();
+    const unsigned capturesBefore=captures;
+    page.TouchStart(450,165);page.TouchEnd(450,165);page.Draw();
+    assert(captures==capturesBefore);
+    Near(page.GetGraphState().X().division,scaleBefore.division);
+    const auto cursorDivision=page.GetGraphState().X().division;
     Press(page,0);Press(page,26);assert(page.GetGraphState().cursorMode==GraphState::Cross);
-    page.TouchStart(454,220);page.TouchMove(613,220);page.TouchEnd(613,220);Near(page.GetGraphState().cursorX[0],0.75);
-    Near(page.GetGraphState().X().division,1); // Cursor drag must not pan.
+    const int cursorTarget=104+lastTraceWidth*3/4;
+    page.TouchStart(454,220);page.TouchMove(cursorTarget,220);page.TouchEnd(cursorTarget,220);Near(page.GetGraphState().cursorX[0],0.75);
+    Near(page.GetGraphState().X().division,cursorDivision); // Cursor drag must not pan.
     Press(page,4);assert(page.GetGraphState().X().automatic);
     assert(page.GetTabs().GetCount()==3);assert(system.GetOutputOn());
     Press(page,1);Press(page,17);assert(system.Buffer.IsEmpty());assert(system.GetOutputOn());
@@ -1369,7 +1493,7 @@ int main()
         const double secondX=view.GetGraphState().cursorX[1],secondY=view.GetGraphState().cursorY[1];
         view.TouchStart(454,350);view.TouchEnd(454,350);view.Draw();
         Near(view.GetGraphState().cursorY[0],.075); // New lower plot area accepts cursor touch.
-        view.TouchStart(454,248);view.TouchEnd(454,248);texts.clear();view.Draw();
+        view.TouchStart(438,248);view.TouchEnd(438,248);texts.clear();view.Draw();
         Near(view.GetGraphState().cursorX[0],.5);Near(view.GetGraphState().cursorY[0],.5);
         Near(view.GetGraphState().cursorX[1],secondX);Near(view.GetGraphState().cursorY[1],secondY);
         char value[32],expected[64];const auto& cursorState=view.GetGraphState();
