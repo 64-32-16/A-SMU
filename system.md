@@ -1,5 +1,34 @@
 # A-SMU System Rules
 
+## Wertbuttons mit lesbaren Einheiten - 02.12.2026
+
+Wertbuttons fuer physikalische Groessen verwenden die zentrale
+DisplayFormat-Einheitenformatierung statt wissenschaftlicher Schreibweise:
+Spannung/Strom als V/mV/uV bzw. A/mA/uA und Zeit als s/ms/us. Sweep-Start,
+-Ende und -Limit entsprechen damit HOME/Source; Sweep-Settling und das
+Trigger-Intervall zeigen lesbare Zeiteinheiten. NPLC und Messindizes sind
+dimensionslose Werte; der Simulationswiderstand hat eine eigene auswaehlbare
+Einheit. Diese Regel bei neuen Wertbuttons ebenfalls anwenden.
+
+## Gemeinsames Limit fuer Sweep und normalen Betrieb - 02.12.2026
+
+SweepSettings enthaelt nur Sweep-Start, -Ende, Punktzahl, Settling und Modus.
+Das Sweep-Limit ist keine eigene Einstellung: Spannungssweeps verwenden
+SystemClass::GetCurrentLimitValue(), Stromsweeps GetVoltageLimitValue(). Die
+Sweep-Limit-Eingabe schreibt denselben Systemwert wie HOME/Source Settings.
+Der Worker bekommt den Wert im gemeinsamen Request.compliance; der
+SweepController haelt keine zweite Kopie. Waehrend des Sweeps zeigen HOME und
+Statistik-Footer den aktuellen Sweep-Sollwert und den gemeinsamen Grenzwert
+in der zugehoerigen Einheit. HOME und Source Settings sperren ihre Eingaben
+waehrend des Sweeps. Da der Sweep einen eigenen, automatisch gewaehlen
+Messbereich nutzen kann, zeigen diese Ansichten dann "Sweep range" statt
+eines eventuell falschen normalen Bereichswerts.
+SCPI SOUR:FUNC?/SOUR:VOLT?/SOUR:CURR? melden den aktiven Sweep-Modus und
+Sweep-Sollwert. SOURCE-Modus und normale SET_V/SET_I-Sollwerte bleiben fuer die
+Zeit nach dem Sweep erhalten. OUTPUT? meldet den eingeschalteten Sweep sofort;
+nach Abschluss/Abort bleibt OUTPUT aus. Neue Tests decken den Wechsel von
+2 uA auf 10 mA, beide Sweep-Modi, Abschluss/Abort/AUTO und SCPI-Abfragen ab.
+
 ## Loesbarer Cursorfang - 02.12.2026
 
 Im Zeitgraph und I(V) faengt der Fadenkreuzcursor sichtbare gueltige Messpunkte

@@ -389,7 +389,8 @@ float NumberPadPopup::GetCurrentValue() const
     if(_system && IsSweepTarget()) {
         const auto& settings=_system->GetSweepSettings();
         return _targetType==NumberPadTargetType::SweepStart?settings.start:
-               _targetType==NumberPadTargetType::SweepEnd?settings.end:settings.limit;
+               _targetType==NumberPadTargetType::SweepEnd?settings.end:
+               (settings.voltageMode?_system->GetCurrentLimitValue():_system->GetVoltageLimitValue());
     }
     if (_system == nullptr)
     {
@@ -458,7 +459,17 @@ bool NumberPadPopup::ApplyValue(float value)
         if(settings.voltageMode!=(_mode==SourceMode::Voltage)) return false;
         if(_targetType==NumberPadTargetType::SweepStart) settings.start=value;
         else if(_targetType==NumberPadTargetType::SweepEnd) settings.end=value;
-        else settings.limit=value;
+        else {
+            if(_system->IsSweepRunning()) return false;
+            if(settings.voltageMode) {
+                if(value<_system->GetCurrentLimitMin() || value>_system->GetCurrentLimitMax()) return false;
+                _system->SetCurrentLimitValue(value);
+            } else {
+                if(value<_system->GetVoltageLimitMin() || value>_system->GetVoltageLimitMax()) return false;
+                _system->SetVoltageLimitValue(value);
+            }
+            return true;
+        }
         return _system->SetSweepSettings(settings);
     }
     if (_mode == SourceMode::Voltage)

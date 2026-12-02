@@ -1,6 +1,7 @@
 #include "TriggerPage.h"
 #include "MenuPageStyle.h"
 #include "../Core/GDClass.h"
+#include "../Core/DisplayFormat.h"
 #include "../Core/Theme.h"
 #include <stdio.h>
 #include <math.h>
@@ -26,7 +27,7 @@ void TriggerPage::Layout() {
     }
     _buttons[9].SetBounds(414,154,240,54);
     _buttons[9].SetVisible(s.mode==TriggerMode::Sweep);
-    snprintf(_interval,sizeof(_interval),"%.6g s",s.intervalUs/1000000.0);
+    DisplayFormat::FormatDurationUs(s.intervalUs,_interval,sizeof(_interval));
     _buttons[5].SetText(_interval);_buttons[5].SetBounds(414,154,240,54);
     _buttons[5].SetVisible(s.mode==TriggerMode::Timer);
     _buttons[5].SetEnabled(s.mode==TriggerMode::Timer && !System.IsSweepRunning());

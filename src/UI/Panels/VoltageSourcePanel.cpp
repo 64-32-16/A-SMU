@@ -210,6 +210,11 @@ void VoltageSourcePanel::Draw()
 
     UpdateLayout();
     UpdateTexts();
+    const bool editable=!_system->IsSweepRunning();
+    _rangeButton.SetEnabled(editable);
+    _sourceModeButton.SetEnabled(editable);
+    _sourceButton.SetEnabled(editable);
+    _limitButton.SetEnabled(editable);
     GD.cmd_fgcolor(Theme::ButtonGray);
     Panel::Draw();
 }
@@ -254,11 +259,12 @@ void VoltageSourcePanel::UpdateTexts()
                                     valueText, sizeof(valueText), unitText, sizeof(unitText));
     snprintf(_readingTextBuffer, sizeof(_readingTextBuffer), "%s %s", valueText, unitText);
 
-    DisplayFormat::FormatValue(DisplayQuantity::Voltage, _system->GetVoltageSourceValue(),
+    DisplayFormat::FormatValue(DisplayQuantity::Voltage, _system->IsSweepRunning()?_system->GetSweepProgress().setpoint:_system->GetVoltageSourceValue(),
                                _sourceFormatState,
                                true,
                                valueText, sizeof(valueText), unitText, sizeof(unitText));
-    snprintf(_sourceTextBuffer, sizeof(_sourceTextBuffer), "Source\n%s%s", valueText, unitText);
+    snprintf(_sourceTextBuffer, sizeof(_sourceTextBuffer), "%s\n%s%s",
+             _system->IsSweepRunning()?"Sweep":"Source",valueText,unitText);
 
     DisplayFormat::FormatValue(DisplayQuantity::Current, _system->GetCurrentLimitValue(),
                                _limitFormatState,
@@ -290,6 +296,7 @@ void VoltageSourcePanel::UpdateTexts()
         }
     }
 
+    if(_system->IsSweepRunning()) snprintf(_rangeTextBuffer,sizeof(_rangeTextBuffer),"SWEEP\nRANGE");
     _rangeButton.SetText(_rangeTextBuffer);
     _sourceButton.SetText(_sourceTextBuffer);
     _limitButton.SetText(_limitTextBuffer);

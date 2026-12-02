@@ -222,7 +222,8 @@ Hardware::Request SystemClass::MakeHardwareRequest() const
     request.output=_outputOn;request.voltageMode=true;
     if(IsSweepRunning()) {
         request.sweep=_sweepSettings;request.sweepActive=true;request.sweepId=_sweepCommandId;
-        request.voltage=_sweepSettings.start;request.compliance=_sweepSettings.limit;
+        request.voltage=_sweepSettings.start;
+        request.compliance=_sweepSettings.voltageMode?GetCurrentLimitValue():GetVoltageLimitValue();
         request.voltageMode=_sweepSettings.voltageMode;request.output=true;
         request.voltageRange=_sweepVoltageRange;request.currentRange=_sweepCurrentRange;
     }
@@ -416,7 +417,7 @@ void SystemClass::SetMeasureAutoUnit(bool enabled)
 
 bool SystemClass::GetOutputOn() const
 {
-    return _outputOn && (_measurement.Flags&Hardware::OutputOn);
+    return _outputOn && (IsSweepRunning() || (_measurement.Flags&Hardware::OutputOn));
 }
 
 void SystemClass::SetOutputOn(bool enabled)
@@ -980,11 +981,10 @@ const char* SystemClass::GetHardwareStatusText() const {
 
 
 bool SystemClass::SetSweepSettings(const SweepSettings& s) {
-    if(IsSweepRunning() || !isfinite(s.start) || !isfinite(s.end) || !isfinite(s.limit) ||
-       s.points<2 || s.points>BufferClass::Capacity || s.settlingUs>SweepSettings::MaxSettlingUs || s.limit<0) return false;
+    if(IsSweepRunning() || !isfinite(s.start) || !isfinite(s.end) ||
+       s.points<2 || s.points>BufferClass::Capacity || s.settlingUs>SweepSettings::MaxSettlingUs) return false;
     const float maximum=s.voltageMode?GetVoltageSourceMax():GetCurrentSourceMax();
-    const float limitMax=s.voltageMode?GetCurrentLimitMax():GetVoltageLimitMax();
-    if(fabsf(s.start)>maximum || fabsf(s.end)>maximum || s.limit>limitMax) return false;
+    if(fabsf(s.start)>maximum || fabsf(s.end)>maximum) return false;
     _sweepSettings=s;return true;
 }
 bool SystemClass::StartSweep() {
@@ -992,8 +992,8 @@ bool SystemClass::StartSweep() {
     ClearMeasurementBuffer();StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
     _sweepVoltageRange=GetVoltageRangeMax(_voltageRange);_sweepCurrentRange=GetCurrentRangeMax(_currentRange);
     const float span=fmaxf(fabsf(_sweepSettings.start),fabsf(_sweepSettings.end));
-    const float voltage=_sweepSettings.voltageMode?span:_sweepSettings.limit;
-    const float current=_sweepSettings.voltageMode?_sweepSettings.limit:span;
+    const float voltage=_sweepSettings.voltageMode?span:GetVoltageLimitValue();
+    const float current=_sweepSettings.voltageMode?GetCurrentLimitValue():span;
     if(_voltageRangeMode==RangeMode::Auto) {
         for(const auto& r:kVoltageRanges) if(IsVoltageRangeAvailable(r.range)) {
             _sweepVoltageRange=r.maximum;if(voltage<=r.maximum) break;

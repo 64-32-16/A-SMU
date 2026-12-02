@@ -11,14 +11,35 @@ static void Step(SimulationAcquisition& a,SystemClass& s,bool drain=true,uint32_
     FakePicoTime::Now()+=us;a.RunOnce();if(drain) s.ExecuteAtTime(millis(),micros());
 }
 int main() {
+    // The limit edited for a sweep is the same System value shown by HOME.
+    SystemClass shared;shared.SetSimulationEnabled(true);shared.SetNplcProfile(0);
+    shared.SetCurrentLimitValue(2e-6f);
+    shared.SetCurrentLimitValue(.01f); // Sweep limit editor uses this setter.
+    assert(shared.GetCurrentLimitValue()==.01f);
+    SweepSettings sharedPlan;sharedPlan.points=2;sharedPlan.settlingUs=0;
+    assert(shared.SetSweepSettings(sharedPlan) && shared.StartSweep());
+    assert(shared.GetOutputOn() && shared.GetCurrentLimitValue()==.01f);
+    shared.SetCurrentLimitValue(2e-6f);assert(shared.GetCurrentLimitValue()==.01f);
+    uint32_t sharedUs=0;
+    for(unsigned n=0;shared.IsSweepRunning() && n<20;++n) {
+        sharedUs+=500;shared.ExecuteAtTime(sharedUs/1000,sharedUs);
+    }
+    assert(shared.GetSweepProgress().state==SweepState::Complete && !shared.GetOutputOn());
+    assert(shared.GetCurrentLimitValue()==.01f);
+    shared.SetTriggerMode(TriggerMode::Auto);
+    assert(shared.GetCurrentLimitValue()==.01f && !shared.GetOutputOn());
+    sharedPlan.voltageMode=false;sharedPlan.start=-.001f;sharedPlan.end=.001f;
+    shared.SetVoltageLimitValue(2);assert(shared.SetSweepSettings(sharedPlan));
+    assert(shared.StartSweep() && shared.GetVoltageLimitValue()==2);
+    shared.AbortSweep();assert(!shared.GetOutputOn() && shared.GetVoltageLimitValue()==2);
     SimulationAcquisition acq;acq.WorkerReady();assert(acq.Start());
     SystemClass s;Status(s,"IDLE");assert(!s.StartSweep());
     s.SetSimulationEnabled(true);s.SetNplcProfile(0);s.SetAcquisition(&acq);Status(s,"CONT");
     s.SetTriggerMode(TriggerMode::Manual);Status(s,"WAIT");assert(s.TriggerMeasurement());Status(s,"RUN");
     s.Execute();for(int i=0;i<5;++i) Step(acq,s);Status(s,"WAIT");
     s.SetTriggerMode(TriggerMode::Timer);Status(s,"IDLE");assert(s.StartTrigger());Status(s,"RUN");
-    SweepSettings plan;plan.start=-1;plan.end=1;plan.points=5;plan.settlingUs=1000;plan.limit=.01f;
-    assert(s.SetSweepSettings(plan));assert(s.StartSweep());Status(s,"RUN");assert(s.GetTriggerSettings().mode==TriggerMode::Sweep);assert(s.Buffer.IsEmpty());
+    SweepSettings plan;plan.start=-1;plan.end=1;plan.points=5;plan.settlingUs=1000;s.SetCurrentLimitValue(.01f);
+    assert(s.SetSweepSettings(plan));assert(s.GetCurrentLimitValue()==.01f);assert(s.StartSweep());Status(s,"RUN");assert(s.GetTriggerSettings().mode==TriggerMode::Sweep);assert(s.Buffer.IsEmpty());
     assert(!s.StartSweep() && !s.TriggerMeasurement() && !s.StartTrigger() && !s.SetNplcProfile(1));
     s.SetVoltageSourceValue(4);assert(s.GetVoltageSourceValue()==0); // frozen source configuration
     assert(!s.SetSweepSettings(plan));
@@ -27,16 +48,18 @@ int main() {
     Step(acq,s);assert(s.Buffer.GetCount()==1);Near(s.Buffer.GetLatest()->Voltage,-1);
     for(unsigned i=0;s.IsSweepRunning() && i<200;++i) Step(acq,s);
     assert(s.GetSweepProgress().state==SweepState::Complete && s.Buffer.GetCount()==5);Status(s,"IDLE");
+    assert(s.GetCurrentLimitValue()==.01f);
     assert(!s.GetOutputOn() && s.GetTriggerSettings().mode==TriggerMode::Sweep);auto v=s.Buffer.View();for(unsigned i=0;i<5;++i) Near(v[i].Voltage,plan.ValueAt(i));
     for(int i=0;i<20;++i) Step(acq,s);assert(s.Buffer.GetCount()==5); // no automatic restart/zero samples
     // Descending sweep and compliance continue, endpoints included.
-    plan.start=2;plan.end=-2;plan.points=3;plan.settlingUs=0;plan.limit=.001f;
+    plan.start=2;plan.end=-2;plan.points=3;plan.settlingUs=0;s.SetCurrentLimitValue(.001f);
     assert(s.SetSweepSettings(plan) && s.StartSweep());s.Execute();
     for(unsigned i=0;s.IsSweepRunning() && i<100;++i) Step(acq,s);
     assert(s.Buffer.GetCount()==3);v=s.Buffer.View();Near(v[0].Voltage,1);Near(v[2].Voltage,-1);
     assert(v[0].Mode==Regulation::CC && v[2].Mode==Regulation::CC);
     // Current sweep uses the same backend and measured U/I pairs.
-    plan.voltageMode=false;plan.start=-.002f;plan.end=.002f;plan.points=5;plan.limit=1;
+    plan.voltageMode=false;plan.start=-.002f;plan.end=.002f;plan.points=5;s.SetVoltageLimitValue(1);
+    assert(s.GetVoltageLimitValue()==1);
     assert(s.SetSweepSettings(plan) && s.StartSweep());s.Execute();
     for(unsigned i=0;s.IsSweepRunning() && i<100;++i) Step(acq,s);
     assert(s.Buffer.GetCount()==5);v=s.Buffer.View();Near(v[0].Current,-.001f);Near(v[4].Current,.001f);
@@ -91,7 +114,7 @@ int main() {
     // Real worker path: diode curve published into the one U/I history.
     s.Reset();s.SetSimulationEnabled(true);s.SetNplcProfile(0);
     assert(s.SetSimulationLoad(LoadType::Diode));
-    plan=SweepSettings();plan.start=-1;plan.end=1;plan.points=101;plan.settlingUs=0;plan.limit=.01f;
+    plan=SweepSettings();plan.start=-1;plan.end=1;plan.points=101;plan.settlingUs=0;s.SetCurrentLimitValue(.01f);
     assert(s.SetSweepSettings(plan) && s.StartSweep());s.Execute();
     for(unsigned n=0;s.IsSweepRunning() && n<1000;++n) Step(acq,s,true,500);
     assert(s.GetSweepProgress().state==SweepState::Complete && s.Buffer.GetCount()==101);

@@ -38,13 +38,19 @@ bool Scpi::Execute(const char* line,char* reply,size_t capacity) {
         _error=EventCode::None;return true;
     }
     if(Equal(start,"SOUR:FUNC?") || Equal(start,"SOURCE:FUNCTION?")) {
-        Reply(reply,capacity,_system.GetSourceMode()==SourceMode::Voltage?"VOLT":"CURR");return true;
+        Reply(reply,capacity,(_system.IsSweepRunning()?_system.GetSweepSettings().voltageMode:
+            _system.GetSourceMode()==SourceMode::Voltage)?"VOLT":"CURR");return true;
     }
     const bool voltageQuery=Equal(start,"SOUR:VOLT?") || Equal(start,"SOURCE:VOLTAGE?");
     const bool currentQuery=Equal(start,"SOUR:CURR?") || Equal(start,"SOURCE:CURRENT?");
     if(voltageQuery || currentQuery) {
-        if(_system.GetSourceMode()!=(voltageQuery?SourceMode::Voltage:SourceMode::Current)) {Error(EventCode::SettingsConflict);return false;}
-        snprintf(reply,capacity,"%.9g\n",static_cast<double>(voltageQuery?_system.GetVoltageSourceValue():_system.GetCurrentSourceValue()));return true;
+        const bool sweeping=_system.IsSweepRunning();
+        const bool activeVoltage=sweeping?_system.GetSweepSettings().voltageMode:
+            _system.GetSourceMode()==SourceMode::Voltage;
+        if(activeVoltage!=voltageQuery) {Error(EventCode::SettingsConflict);return false;}
+        const float value=sweeping?_system.GetSweepProgress().setpoint:
+            (voltageQuery?_system.GetVoltageSourceValue():_system.GetCurrentSourceValue());
+        snprintf(reply,capacity,"%.9g\n",static_cast<double>(value));return true;
     }
     if(Equal(start,"OUTP?") || Equal(start,"OUTPUT?")) {
         Reply(reply,capacity,_system.GetOutputOn()?"1":"0");return true;

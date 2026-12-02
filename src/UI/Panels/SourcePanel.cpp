@@ -193,7 +193,9 @@ void SourcePanel::UpdateLayout()
 
 void SourcePanel::UpdateSourcePage()
 {
-    const SourceMode mode = _system->GetSourceMode();
+    const SourceMode mode = _system->IsSweepRunning()
+        ?(_system->GetSweepSettings().voltageMode?SourceMode::Voltage:SourceMode::Current)
+        :_system->GetSourceMode();
     _voltagePanel.SetVisible(!_menuVisible && _view == 0 && mode == SourceMode::Voltage);
     _currentPanel.SetVisible(!_menuVisible && _view == 0 && mode == SourceMode::Current);
     _statisticsPanel.SetVisible(!_menuVisible && _view == 1);

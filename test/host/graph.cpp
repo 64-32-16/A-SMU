@@ -1699,7 +1699,7 @@ int main()
         uint32_t clockUs=0;
         for(unsigned cycle=0;cycle<3;++cycle) {
             SweepSettings plan;plan.start=cycle==1?-1:0;plan.end=cycle==2?.8f:1;
-            plan.points=21;plan.settlingUs=0;plan.limit=.01f;
+            plan.points=21;plan.settlingUs=0;swept.SetCurrentLimitValue(.01f);
             assert(swept.SetSweepSettings(plan) && swept.StartSweep());
             bool earlyScale=false;
             for(unsigned tick=0;tick<200 && swept.IsSweepRunning();++tick) {

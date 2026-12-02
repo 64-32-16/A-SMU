@@ -109,16 +109,19 @@ void StatisticsPanel::DrawFooter()
 {
     const int16_t x = GetX() + 12;
     const int16_t y = GetY() + GetHeight() - 20;
-    const bool voltageSource = _system->GetSourceMode() == SourceMode::Voltage;
+    const bool sweeping=_system->IsSweepRunning();
+    const bool voltageSource=sweeping?_system->GetSweepSettings().voltageMode:
+        _system->GetSourceMode()==SourceMode::Voltage;
     char source[40];
     char limit[40];
     FormatValue(voltageSource ? DisplayQuantity::Voltage : DisplayQuantity::Current,
-                voltageSource ? _system->GetVoltageSourceValue() : _system->GetCurrentSourceValue(),
+                sweeping?_system->GetSweepProgress().setpoint:
+                    (voltageSource?_system->GetVoltageSourceValue():_system->GetCurrentSourceValue()),
                 true, source, sizeof(source));
     FormatValue(voltageSource ? DisplayQuantity::Current : DisplayQuantity::Voltage,
                 voltageSource ? _system->GetCurrentLimitValue() : _system->GetVoltageLimitValue(),
                 false, limit, sizeof(limit));
-    const char* range = _system->GetRangeText();
+    const char* range = sweeping?"Sweep":_system->GetRangeText();
     const char* labels[] = {"Range:", "Source:", "Limit:"};
     const char* values[] = {range, source, limit};
     for (uint8_t i = 0; i < 3; ++i)

@@ -2,6 +2,7 @@
 #include "MenuPageStyle.h"
 #include "../Core/GDClass.h"
 #include "../Core/Theme.h"
+#include "../Core/DisplayFormat.h"
 #include <stdio.h>
 #include <math.h>
 #include <float.h>
@@ -29,11 +30,20 @@ void SweepPage::Layout() {
     _buttons[2].SetBounds(260,74,176,48);_buttons[3].SetBounds(448,74,176,48);
     for(unsigned i=2;i<=8;++i) _buttons[i].SetEnabled(!running);
     for(unsigned i=2;i<=3;++i) _buttons[i].SetBackgroundColor((i==2)==s.voltageMode?Theme::SourceBlue:Theme::MainButtonBackground);
-    snprintf(_captions[0],32,"%.6g %s",s.start,s.voltageMode?"V":"A");
-    snprintf(_captions[1],32,"%.6g %s",s.end,s.voltageMode?"V":"A");
+    DisplayFormatState format;char value[24],unit[12];
+    const auto sourceQuantity=s.voltageMode?DisplayQuantity::Voltage:DisplayQuantity::Current;
+    DisplayFormat::FormatValue(sourceQuantity,s.start,format,true,value,sizeof(value),unit,sizeof(unit));
+    snprintf(_captions[0],32,"%s%s",value,unit);
+    format.Reset();
+    DisplayFormat::FormatValue(sourceQuantity,s.end,format,true,value,sizeof(value),unit,sizeof(unit));
+    snprintf(_captions[1],32,"%s%s",value,unit);
     snprintf(_captions[2],32,"%u",s.points);
-    snprintf(_captions[3],32,"%.6g s",s.settlingUs/1000000.0);
-    snprintf(_captions[4],32,"%.6g %s",s.limit,s.voltageMode?"A":"V");
+    DisplayFormat::FormatDurationUs(s.settlingUs,_captions[3],sizeof(_captions[3]));
+    format.Reset();
+    DisplayFormat::FormatValue(s.voltageMode?DisplayQuantity::Current:DisplayQuantity::Voltage,
+        s.voltageMode?_system->GetCurrentLimitValue():_system->GetVoltageLimitValue(),
+        format,false,value,sizeof(value),unit,sizeof(unit));
+    snprintf(_captions[4],32,"%s%s",value,unit);
     for(unsigned i=0;i<5;++i) _buttons[i+4].SetText(_captions[i]);
     _buttons[4].SetBounds(260,134,180,48);_buttons[5].SetBounds(570,134,214,48);
     for(unsigned i=6;i<=8;++i) _buttons[i].SetBounds(260,194+(i-6)*60,180,48);
@@ -47,7 +57,6 @@ void SweepPage::Action(unsigned id) {
         if(s.voltageMode!=voltage) {
             s.voltageMode=voltage;s.start=0;
             s.end=voltage?fminf(1,_system->GetVoltageSourceMax()):fminf(.01f,_system->GetCurrentSourceMax());
-            s.limit=voltage?.01f:fminf(5,_system->GetVoltageLimitMax());
             _invalid=!_system->SetSweepSettings(s);
         }
     } else if(id==4 || id==5 || id==8) {

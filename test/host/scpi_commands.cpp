@@ -54,7 +54,19 @@ int main() {
     assert(system.GetSourceMode()==SourceMode::Voltage && system.GetVoltageSetpoint()==-1);
     assert(system.GetCurrentSetpoint()==float(-0.0005));
     system.SetSimulationEnabled(true);assert(system.StartSweep());
+    assert(scpi.Execute("OUTP?",reply,sizeof(reply)) && !strcmp(reply,"1\n"));
+    assert(scpi.Execute("SOUR:FUNC?",reply,sizeof(reply)) && !strcmp(reply,"VOLT\n"));
+    assert(scpi.Execute("SOUR:VOLT?",reply,sizeof(reply)) && !strcmp(reply,"0\n"));
     assert(!scpi.Execute("SOUR:FUNC CURR",reply,sizeof(reply)) && system.GetSourceMode()==SourceMode::Voltage);
+    assert(scpi.Execute("SYST:ERR?",reply,sizeof(reply)) && !strcmp(reply,"-221,\"Settings conflict\"\n"));
+    system.AbortSweep();
+    assert(scpi.Execute("OUTP?",reply,sizeof(reply)) && !strcmp(reply,"0\n"));
+    SweepSettings currentSweep=system.GetSweepSettings();currentSweep.voltageMode=false;
+    currentSweep.start=0;currentSweep.end=.0005f;
+    assert(system.SetSweepSettings(currentSweep) && system.StartSweep());
+    assert(scpi.Execute("SOUR:FUNC?",reply,sizeof(reply)) && !strcmp(reply,"CURR\n"));
+    assert(scpi.Execute("SOUR:CURR?",reply,sizeof(reply)) && !strcmp(reply,"0\n"));
+    assert(!scpi.Execute("SOUR:VOLT?",reply,sizeof(reply)));
     assert(scpi.Execute("SYST:ERR?",reply,sizeof(reply)) && !strcmp(reply,"-221,\"Settings conflict\"\n"));
     system.AbortSweep();
     // Event history wraps independently of the single pending SCPI error.

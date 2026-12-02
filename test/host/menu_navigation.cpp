@@ -325,8 +325,11 @@ int main()
     page.SetOnSweep(Home);page.Open();const auto beforeSweep=homeCalls;
     Tap(page,page.GetChild(3));assert(homeCalls==beforeSweep+1);
     System.Reset();System.SetSimulationEnabled(true);
+    System.SetCurrentLimitValue(2e-6f);
     SweepPage sweep(0,0,800,480);sweep.Open();texts.clear();sweep.Draw();
     assert(Has("SWEEP SETTINGS") && Has("Start") && Has("MENU"));
+    assert(std::string(static_cast<Button*>(sweep.GetChild(8))->GetText())=="2.0uA");
+    assert(std::string(static_cast<Button*>(sweep.GetChild(7))->GetText())=="10 ms");
     Tap(sweep,sweep.GetChild(9));assert(System.IsSweepRunning());
     sweep.Draw();assert(Has("Abort"));
     for(unsigned i=2;i<=8;++i) assert(!sweep.GetChild(i)->IsEnabled());
@@ -347,12 +350,13 @@ int main()
     Tap(sweepRoot,sweep.GetChild(5));Tap(sweepRoot,limit.GetChild(3));
     Tap(sweepRoot,limit.GetChild(20));Tap(sweepRoot,limit.GetChild(16)); // 3 uA
     assert(!limit.IsOpen() && fabs(System.GetSweepSettings().end-3e-6f)<1e-12f);
+    sweep.Draw();assert(std::string(static_cast<Button*>(sweep.GetChild(5))->GetText())=="+3.0uA");
     const auto savedEnd=System.GetSweepSettings().end;
     Tap(sweepRoot,sweep.GetChild(5));Tap(sweepRoot,limit.GetChild(9));
     Tap(sweepRoot,limit.GetChild(17));assert(System.GetSweepSettings().end==savedEnd);
     Tap(sweepRoot,sweep.GetChild(8));texts.clear();limit.Draw();assert(Has("SWEEP LIMIT VOLTAGE"));
     Tap(sweepRoot,limit.GetChild(2));Tap(sweepRoot,limit.GetChild(18));Tap(sweepRoot,limit.GetChild(16));
-    assert(System.GetSweepSettings().limit==2);
+    assert(System.GetVoltageLimitValue()==2);
     Tap(sweep,sweep.GetChild(2)); // voltage mode
     const auto homeVoltage=System.GetVoltageSourceValue();
     Tap(sweepRoot,sweep.GetChild(4));texts.clear();limit.Draw();assert(Has("SWEEP START VOLTAGE"));

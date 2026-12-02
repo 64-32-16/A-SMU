@@ -17,7 +17,7 @@ public:
         }
         if(!_applied) {
             Request point=command;point.voltage=command.sweep.ValueAt(_progress.completed);
-            point.compliance=command.sweep.limit;point.voltageMode=command.sweep.voltageMode;point.output=true;
+            point.voltageMode=command.sweep.voltageMode;point.output=true;
             backend.Apply(point); // synchronous application acknowledgement
             _progress.setpoint=point.voltage;_since=nowUs;_applied=true;
             return false;

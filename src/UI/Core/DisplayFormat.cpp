@@ -22,6 +22,19 @@ constexpr uint8_t kPowerMilliDecimals = 2;
 constexpr uint8_t kPowerBaseDecimals = 3;
 }
 
+void DisplayFormat::FormatDurationUs(uint32_t microseconds,char* text,size_t size)
+{
+    if(microseconds<1000) snprintf(text,size,"%u us",microseconds);
+    else if(microseconds<1000000) {
+        const unsigned decimals=microseconds%1000==0?0:microseconds%100==0?1:microseconds%10==0?2:3;
+        snprintf(text,size,"%.*f ms",decimals,microseconds/1000.0);
+    } else {
+        const unsigned decimals=microseconds%1000000==0?0:microseconds%100000==0?1:
+            microseconds%10000==0?2:3;
+        snprintf(text,size,"%.*f s",decimals,microseconds/1000000.0);
+    }
+}
+
 DisplayFormatState::DisplayFormatState()
     : _unitIndex(0)
 {
