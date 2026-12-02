@@ -48,6 +48,7 @@ LwipIntfDev<Hardware::SharedSpiW5500> ethernet(22, SPI1, -1);
 // Set true only for the bounded register diagnostic without network startup.
 constexpr bool W5500_DIAGNOSTIC_ONLY=false;
 constexpr bool W5500_NETWORK_DIAGNOSTIC=false;
+constexpr bool W5500_SERIAL_DIAGNOSTIC=false;
 constexpr bool W5500_RUNTIME_WATCHDOG=true;
 constexpr uint8_t W5500_RESET_PIN=28;
 // GP28 -> RSTn wiring confirmed on the test board, 2026-12-01.
@@ -493,7 +494,7 @@ void setup()
 
     Serial.println("A-SMU Arduino-Pico / UI Core 0 / simulation Core 1");
     ResetW5500IfConnected();
-    Serial.println(W5500_RESET_CONNECTED?
+    if(W5500_SERIAL_DIAGNOSTIC) Serial.println(W5500_RESET_CONNECTED?
         "W5500 hardware reset on GP28 complete":
         "W5500 hardware reset disabled: GP28 wiring not confirmed");
 
@@ -631,8 +632,10 @@ void setup()
     }
     // The display and W5500 have separate CS lines; both run on Core 0.
     ethernetVersion=ReadW5500CommonRegister(0x0039);
-    Serial.print("W5500 VERSIONR: 0x");
-    Serial.println(ethernetVersion, HEX); // expected 0x04
+    if(W5500_SERIAL_DIAGNOSTIC) {
+        Serial.print("W5500 VERSIONR: 0x");
+        Serial.println(ethernetVersion, HEX); // expected 0x04
+    }
     if(W5500_DIAGNOSTIC_ONLY) {
         // Mirror the driver's reset and socket OPEN sequence with a time limit.
         if(ethernetVersion==0x04) {
@@ -667,14 +670,17 @@ void setup()
             if(ethernetStaticConfigFailed) {
                 Serial.println("W5500 static IP configuration failed; network skipped");
             } else {
-                Serial.println("W5500 lwIP begin");
-                Serial.flush();
+                if(W5500_SERIAL_DIAGNOSTIC) {
+                    Serial.println("W5500 lwIP begin");
+                    Serial.flush();
+                }
                 watchdog_hw->scratch[0]=W5500_BEGIN_WATCHDOG_MARKER;
                 watchdog_enable(2500,true);
                 ethernetDetected=ethernet.begin(W5500_MAC_ADDRESS);
                 watchdog_disable();
                 watchdog_hw->scratch[0]=0;
-                Serial.println(ethernetDetected?"W5500 lwIP initialized":"W5500 lwIP initialization failed");
+                if(W5500_SERIAL_DIAGNOSTIC || !ethernetDetected)
+                    Serial.println(ethernetDetected?"W5500 lwIP initialized":"W5500 lwIP initialization failed");
                 if(ethernetDetected && W5500_RUNTIME_WATCHDOG) {
                     watchdog_hw->scratch[0]=W5500_RUNTIME_WATCHDOG_MARKER;
                     watchdog_enable(2500,true);
@@ -690,14 +696,16 @@ void setup()
         if(!ethernetDetected) {
             ethernetSocketMode=ReadW5500SocketRegister(0);
             ethernetSocketStatus=ReadW5500SocketRegister(3);
-            Serial.print("W5500 Sn_MR: 0x");Serial.println(ethernetSocketMode,HEX);
-            Serial.print("W5500 Sn_SR: 0x");Serial.println(ethernetSocketStatus,HEX);
+            if(W5500_SERIAL_DIAGNOSTIC) {
+                Serial.print("W5500 Sn_MR: 0x");Serial.println(ethernetSocketMode,HEX);
+                Serial.print("W5500 Sn_SR: 0x");Serial.println(ethernetSocketStatus,HEX);
+            }
         }
         if(ethernetDetected) {
             if(!W5500_NETWORK_DIAGNOSTIC) {
                 ethernet.setDefault();
                 scpiServer.begin();
-                Serial.println("SCPI TCP listening on port 5025");
+                if(W5500_SERIAL_DIAGNOSTIC) Serial.println("SCPI TCP listening on port 5025");
                 System.LogEvent(EventCode::NetworkReady);
             }
         }
@@ -746,7 +754,7 @@ void loop()
         System.SetCommunicationStatus(status);
     }
     static uint32_t lastEthernetReport=0;
-    if(millis()-lastEthernetReport>=5000) {
+    if(W5500_SERIAL_DIAGNOSTIC && millis()-lastEthernetReport>=5000) {
         lastEthernetReport=millis();
         Serial.print("W5500 status: ");
         Serial.print(W5500_DIAGNOSTIC_ONLY?"DIAG":ethernetBeginTimedOut?"INIT TIMEOUT":ethernetRuntimeTimedOut?"RUNTIME TIMEOUT":ethernetStaticConfigFailed?"CONFIG FAIL":ethernetDetected?"INIT OK":"INIT FAIL");
@@ -802,8 +810,10 @@ void loop()
         Serial.println();
     }
     if(ethernetDetected && !ethernetAddressReported && ethernet.connected()) {
-        Serial.print("W5500 IP: ");
-        Serial.println(ethernet.localIP());
+        if(W5500_SERIAL_DIAGNOSTIC) {
+            Serial.print("W5500 IP: ");
+            Serial.println(ethernet.localIP());
+        }
         ethernetAddressReported=true;
         System.LogEvent(EventCode::IpAssigned);
     }

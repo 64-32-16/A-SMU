@@ -1,5 +1,25 @@
 # A-SMU System Rules
 
+## Loesbarer Cursorfang - 02.12.2026
+
+Im Zeitgraph und I(V) faengt der Fadenkreuzcursor sichtbare gueltige Messpunkte
+beider sichtbaren Kurven. Der Bildschirmabstand entscheidet: Fang innerhalb
+14 Pixeln, ein bestehender Fang bleibt bis 28 Pixel Abstand zur naechsten
+Messposition erhalten. Wegziehen loest den Fang, erneutes Annaehern faengt wieder.
+Beim Ziehen bleibt der Fang auf seiner Kurve, bis der Loeseradius verlassen wird;
+ein neuer Fingertipp waehlt wieder die naechste Kurve (bei Gleichstand die Hauptkurve).
+Wert, Einheit, Farbe und Messgroessenname der Cursoranzeige gehoeren zur gefangenen
+Kurve, ohne Hauptauswahl oder Achsenzuordnung zu veraendern.
+
+Alle gespeicherten Messpunkte sind waehlbar, unabhaengig von der bestehenden
+Darstellungsreduktion; zwischen Punkten wird nicht interpoliert. Die Suche laeuft
+nur beim Positionieren. Ein gebundener Punkt wird per Samplekennung und
+Resetgeneration ohne weiteren Pufferscan nachgefuehrt. Es gibt keinen weiteren
+Messpuffer. Clear, Ablauf im Ring, Messgroessen-/Ansichtswechsel und Verlassen
+des sichtbaren Ausschnitts loesen den Fang. Die Anzeige unterscheidet freien
+Cursor und Messpunktfang; im Fang kommen X/Y direkt aus dem Sample (Zeit in ms).
+Autoscale und Zoom halten den Bezug zum Punkt, solange er sichtbar bleibt.
+
 ## Zeitgraph: SCALE vereinfacht - 02.12.2026
 
 SCALE zeigt wie beim U/I-Graph nur Informationen: aktuelle X-/Y-Grenzen

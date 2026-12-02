@@ -10,6 +10,7 @@
 namespace
 {
 constexpr int plotX=104,plotY=128,plotW=668,plotH=240;
+constexpr double cursorCatchRadius=14,cursorReleaseRadius=28;
 const char* names[]={"Voltage","Current","Power","Resistance"};
 const char* units[]={"V","A","W","Ohm"};
 const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
@@ -32,12 +33,13 @@ GraphPage::GraphPage(int16_t x,int16_t y,int16_t w,int16_t h):Panel(x,y,w,h),_sy
     _otherState.SetIV(true);
     SetVisible(false);Layout();
 }
-void GraphPage::SetSystem(SystemClass* system) {_system=system?system:&System;}
+void GraphPage::SetSystem(SystemClass* system) {ReleaseCursorSnap();_system=system?system:&System;}
 void GraphPage::SetOnBack(ButtonClickHandler handler) {_buttons[5].SetOnClick(handler);}
 void GraphPage::SetOnHome(ButtonClickHandler handler) {_buttons[6].SetOnClick(handler);}
 void GraphPage::Open(bool iv)
 {
     Panel::TouchEnd(-1,-1);_drag=false;
+    ReleaseCursorSnap();
     if(!_initialized)
     {
         switch(_system->GetMeasureMode()) {
@@ -64,6 +66,7 @@ void GraphPage::ReadBuffer()
     _samples=_system->Buffer.View();
     _count=_samples.Count();
     UI_TIMED(PlotPrepare,_state.Resolve(_system->Buffer,_samples,MeasurementTiming::PairTimeUs(_system->GetNplcProfile())));
+    UpdateCursorSnap();
 }
 void GraphPage::Configure(unsigned id,const char* text,int x,int y,int w,int h)
 {
@@ -122,6 +125,7 @@ void GraphPage::Action(unsigned id)
         _measurePopup->OpenForSelection(ReadQuantity,SelectQuantity,this);
     }
     else if(id>=24 && id<=26) {
+        ReleaseCursorSnap();
         const unsigned selected=id-24;
         _info=selected==2 && _info!=2?2:1;
         _state.cursor=0;_state.cursorMode=_info==2?GraphState::Cross:GraphState::Off;
@@ -150,6 +154,7 @@ MeasureMode GraphPage::ReadQuantity(void* context) {
 }
 void GraphPage::SelectQuantity(void* context,MeasureMode mode) {
     auto* page=static_cast<GraphPage*>(context);
+    page->ReleaseCursorSnap();
     const auto old=page->_state.selected;int second=page->AdditionalQuantity();
     page->_state.selected=mode==MeasureMode::Current?GraphState::Current:mode==MeasureMode::Power?GraphState::Power:
         mode==MeasureMode::Resistance?GraphState::Resistance:GraphState::Voltage;
@@ -190,8 +195,77 @@ int GraphPage::PlotWidth() const {
     return !_state.iv && AdditionalQuantity()>=0 ? 800-plotX-100 : plotW;
 }
 bool GraphPage::InPlot(int x,int y) const {return x>=plotX && x<=plotX+PlotWidth() && y>=plotY && y<=plotY+PlotHeight();}
+void GraphPage::ReleaseCursorSnap()
+{
+    _cursorSnapped=false;_cursorReading=0;_cursorGeneration=0;
+    _cursorQuantity=GraphState::Voltage;
+}
+bool GraphPage::CursorPoint(const BufferSample& sample,GraphState::Quantity quantity,double& nx,double& ny) const
+{
+    double value,px;
+    if(!_state.IsCurveVisible(quantity) ||
+       !GraphState::Value(sample,quantity,value)) return false;
+    if(_state.iv) {
+        if(!GraphState::Value(sample,GraphState::Voltage,px)) return false;
+    } else px=GraphState::Time(sample,_state.timeOrigin);
+    const auto& xr=_state.X();const auto& yr=_state.y[quantity];
+    nx=(xr.ToPlot(px)-xr.start)/(xr.division*GraphState::XDivisions);
+    ny=(yr.ToPlot(value)-yr.start)/(yr.division*GraphState::YDivisions);
+    return isfinite(nx) && isfinite(ny) && nx>=0 && nx<=1 && ny>=0 && ny<=1;
+}
+void GraphPage::UpdateCursorSnap()
+{
+    if(!_cursorSnapped) return;
+    const auto& buffer=_system->Buffer;
+    const uint64_t first=buffer.GetTotalSamples()-_samples.Count()+1;
+    if(_state.cursorMode!=GraphState::Cross || !_state.IsCurveVisible(_cursorQuantity) ||
+       _cursorGeneration!=buffer.GetResetGeneration() ||
+       _cursorReading<first || _cursorReading>buffer.GetTotalSamples()) {
+        ReleaseCursorSnap();return;
+    }
+    double nx,ny;
+    if(!CursorPoint(_samples[static_cast<uint16_t>(_cursorReading-first)],_cursorQuantity,nx,ny)) {
+        ReleaseCursorSnap();return;
+    }
+    _state.cursorX[0]=nx;_state.cursorY[0]=ny;
+}
 void GraphPage::MoveCursor(int x,int y)
 {
+    // Touch is dispatched after publication: never consume last frame's BufferView.
+    ReadBuffer();
+    if(_state.cursorMode==GraphState::Cross && InPlot(x,y)) {
+        const int width=PlotWidth(),height=PlotHeight();
+        double bestX=0,bestY=0;
+        int found=-1;
+        GraphState::Quantity foundQuantity=_state.selected;
+        auto findPoint=[&](double radius,int onlyQuantity) {
+            double best=radius*radius;
+            // Prefer the main curve at exact ties; retain the captured curve while dragging.
+            for(unsigned offset=0;offset<4;++offset) {
+                const auto q=static_cast<GraphState::Quantity>((_state.selected+offset)%4);
+                if(!_state.IsCurveVisible(q) || (onlyQuantity>=0 && q!=onlyQuantity)) continue;
+                // All actual samples remain eligible, independently of display decimation.
+                for(uint16_t n=0;n<_samples.Count();++n) {
+                    double nx,ny;
+                    if(!CursorPoint(_samples[n],q,nx,ny)) continue;
+                    const double dx=plotX+nx*width-x,dy=plotY+(1-ny)*height-y;
+                    const double distance=dx*dx+dy*dy;
+                    if(distance<best || (found<0 && distance==best)) {
+                        best=distance;found=n;bestX=nx;bestY=ny;foundQuantity=q;
+                    }
+                }
+            }
+        };
+        if(_cursorSnapped) findPoint(cursorReleaseRadius,_cursorQuantity);
+        if(found<0) findPoint(cursorCatchRadius,-1);
+        if(found>=0) {
+            _cursorSnapped=true;_cursorQuantity=foundQuantity;
+            _cursorGeneration=_system->Buffer.GetResetGeneration();
+            _cursorReading=_system->Buffer.GetTotalSamples()-_samples.Count()+found+1;
+            _state.cursorX[0]=bestX;_state.cursorY[0]=bestY;return;
+        }
+    }
+    ReleaseCursorSnap();
     const double nx=fmax(0,fmin(1,(x-plotX)/static_cast<double>(PlotWidth())));
     const double ny=fmax(0,fmin(1,1-(y-plotY)/static_cast<double>(PlotHeight())));
     if(_state.cursorMode==GraphState::Vertical || _state.cursorMode==GraphState::Cross) _state.cursorX[_state.cursor]=nx;
@@ -254,7 +328,7 @@ void GraphPage::TouchStart(int16_t x,int16_t y)
     if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
     _drag=_tabs.GetSelectedIndex()==0 && InPlot(x,y);_lastX=x;_lastY=y;
-    if(_drag) {if(_info==2 && _state.cursorMode!=GraphState::Off) MoveCursor(x,y);}
+    if(_drag) {if(_info==2 && _state.cursorMode!=GraphState::Off) {ReleaseCursorSnap();MoveCursor(x,y);}}
     else Panel::TouchStart(x,y);
 }
 void GraphPage::TouchMove(int16_t x,int16_t y)
@@ -262,6 +336,7 @@ void GraphPage::TouchMove(int16_t x,int16_t y)
     if(_measurePopup && _measurePopup->IsOpen()) return;
     if(_drag)
     {
+        if(x==_lastX && y==_lastY) return;
         if(_info==2 && _state.cursorMode!=GraphState::Off) MoveCursor(x,y);
         else if(x!=_lastX || y!=_lastY) _state.Pan((x-_lastX)/static_cast<double>(PlotWidth()),(y-_lastY)/static_cast<double>(PlotHeight()));
         _lastX=x;_lastY=y;
@@ -272,7 +347,7 @@ void GraphPage::TouchEnd(int16_t x,int16_t y)
 {
     if(_measurePopup && _measurePopup->IsOpen()) return;
     if(!IsVisible() || !IsEnabled()) return;
-    if(_drag) {TouchMove(x,y);_drag=false;return;}
+    if(_drag) {if(x>=0 && y>=0) TouchMove(x,y);_drag=false;return;}
     int id=-1;
     for(unsigned i=0;i<29;++i) if(_buttons[i].IsVisible() && _buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
     Panel::TouchEnd(x,y);
@@ -335,15 +410,24 @@ void GraphPage::DrawGraph()
 }
 void GraphPage::DrawInfo()
 {
-    char text[160],a[32],b[32],c[32],d[32];const unsigned q=_state.selected;
+    char text[160],a[32],b[32],c[32],d[32];
+    const unsigned q=_cursorSnapped?_cursorQuantity:_state.selected;
     if(_info==2) {
-        const double voltage=_state.X().start+_state.cursorX[0]*_state.X().division*GraphState::XDivisions;
-        const double current=_state.y[q].start+_state.cursorY[0]*_state.y[q].division*GraphState::YDivisions;
-        if(_state.iv) Format(voltage,"V",a,sizeof(a));else GraphState::FormatTime(voltage,_state.X().division,a,sizeof(a));
+        double voltage=_state.X().ToValue(_state.X().start+_state.cursorX[0]*_state.X().division*GraphState::XDivisions);
+        double current=_state.y[q].ToValue(_state.y[q].start+_state.cursorY[0]*_state.y[q].division*GraphState::YDivisions);
+        if(_cursorSnapped) {
+            const uint64_t first=_system->Buffer.GetTotalSamples()-_samples.Count()+1;
+            const auto& sample=_samples[static_cast<uint16_t>(_cursorReading-first)];
+            voltage=_state.iv?sample.Voltage:GraphState::Time(sample,_state.timeOrigin);
+            GraphState::Value(sample,_cursorQuantity,current);
+        }
+        if(_state.iv) Format(voltage,"V",a,sizeof(a));else GraphState::FormatTime(voltage,_cursorSnapped?.001:_state.X().division,a,sizeof(a));
         Format(current,units[q],b,sizeof(b));
         snprintf(text,sizeof(text),"Cursor X: %s",a);Text(12,410,text,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText);
         snprintf(text,sizeof(text),"Cursor Y: %s",b);Text(410,410,text,CurveColor(q));
-        Text(12,444,"Touch / drag in the plot to position the cursor.");
+        if(_cursorSnapped) snprintf(text,sizeof(text),"Snapped: %s. Drag away to release.",names[q]);
+        else snprintf(text,sizeof(text),"Free cursor. Touch near a curve to snap.");
+        Text(12,444,text,_cursorSnapped?CurveColor(q):Theme::ToolbarText);
         return;
     }
     const auto stats=_system->Buffer.GetStatistics(static_cast<BufferQuantity>(q));

@@ -22,6 +22,7 @@ static std::vector<std::string> texts;
 struct AxisLabel {int x,y;uint32_t color;uint16_t options;byte font;std::string text;};
 static std::vector<AxisLabel> axisLabels;
 static uint32_t drawingColor=0;
+static uint32_t cursorValueColor=0;
 GDClass GD; BeeperClass Beeper;
 BeeperClass::BeeperClass() {} void BeeperClass::Click() {}
 static unsigned captures=0, backdropDraws=0;
@@ -38,6 +39,7 @@ static uint32_t lastForeground=0;
 void GDClass::cmd_fgcolor(uint32_t color) {lastForeground=color;}
 void GDClass::cmd_text(int16_t x,int16_t y,byte font,uint16_t options,const char* s) {
     texts.push_back(s);
+    if(x==410 && y==410 && std::string(s).find("Cursor Y:")==0) cursorValueColor=drawingColor;
     if((x==4 || x==796) && y>=128 && y<=368)
         axisLabels.push_back({x,y,drawingColor,options,font,s});
 }
@@ -308,9 +310,125 @@ static void CheckExtremaCache()
     puts("PASS: extrema cache hits, hidden axes/pan, manual bounds, transforms, ring expiry, reset payloads, same-count refill, partial views, I/V");
 }
 
+static void CheckCursorSnap()
+{
+    SystemClass system;system.SetNplcProfile(0);
+    system.Buffer.AddSample(0,1,.001f);system.Buffer.AddSample(100,2,.001f);system.Buffer.AddSample(200,3,.004f);
+    GraphPage page(0,0,800,480);page.SetSystem(&system);page.Open();Press(page,26);
+    auto point=[&](unsigned index,unsigned q) {
+        page.Draw();const auto& state=page.GetGraphState();
+        const auto& sample=system.Buffer.View()[index];double value;
+        assert(GraphState::Value(sample,static_cast<GraphState::Quantity>(q),value));
+        const double px=state.iv?sample.Voltage:GraphState::Time(sample,state.timeOrigin);
+        const double nx=(px-state.X().start)/(state.X().division*10);
+        const double ny=(value-state.y[q].start)/(state.y[q].division*6);
+        return std::pair<int,int>(104+int(nx*lastTraceWidth+.5),128+int((1-ny)*240+.5));
+    };
+    auto tap=[&](std::pair<int,int> p) {page.TouchStart(p.first,p.second);page.TouchEnd(p.first,p.second);page.Draw();};
+    auto p=point(1,0);
+    const auto axes=page.GetGraphState();
+    page.TouchStart(p.first+8,p.second+8);assert(page.IsCursorSnapped());
+    page.TouchMove(p.first,p.second+20);assert(page.IsCursorSnapped()); // hysteresis
+    page.TouchMove(p.first,p.second+40);assert(!page.IsCursorSnapped());
+    page.TouchMove(p.first,p.second+20);assert(!page.IsCursorSnapped()); // outside catch radius
+    page.TouchMove(p.first,p.second+8);assert(page.IsCursorSnapped());
+    page.TouchEnd(p.first,p.second+8);page.Draw();assert(page.IsCursorSnapped());
+    Near(page.GetGraphState().X().start,axes.X().start);
+    Near(page.GetGraphState().y[0].division,axes.y[0].division);
+    assert(std::find(texts.begin(),texts.end(),"Cursor X: 00:00.100")!=texts.end());
+    assert(std::find(texts.begin(),texts.end(),"Cursor Y: 2 V")!=texts.end());
+    system.Buffer.AddSample(300,4,.005f);page.Draw();
+    const auto& tracked=page.GetGraphState();
+    Near(tracked.X().start+tracked.cursorX[0]*tracked.X().division*10,.1);
+    Near(tracked.y[0].start+tracked.cursorY[0]*tracked.y[0].division*6,2);
+    assert(page.IsCursorSnapped()); // follows original point, not the latest reading
+    for(unsigned n=0;n<20;++n) page.Draw();assert(page.IsCursorSnapped());
+    SelectGraphAdditional(page,1);p=point(1,1);tap(p);
+    assert(page.IsCursorSnapped());
+    texts.clear();page.Draw();
+    assert(std::find(texts.begin(),texts.end(),"Cursor Y: 1 mA")!=texts.end());
+    assert(std::find(texts.begin(),texts.end(),"Snapped: Current. Drag away to release.")!=texts.end());
+    assert(page.GetGraphState().selected==GraphState::Voltage); // axes do not swap on capture
+    // Keep the secondary sample and its axis while data arrive and scales change.
+    system.Buffer.AddSample(301,4,.008f);page.Draw();
+    const auto& secondary=page.GetGraphState();
+    Near(secondary.y[1].start+secondary.cursorY[0]*secondary.y[1].division*6,.001f);
+    SelectGraphAdditional(page,-1);assert(!page.IsCursorSnapped());
+    SelectGraphAdditional(page,1);tap(point(1,1));assert(page.IsCursorSnapped());
+    SelectGraphMeasurement(page,1);p=point(1,1);tap(p);assert(page.IsCursorSnapped());
+    SelectGraphMeasurement(page,0);assert(!page.IsCursorSnapped());
+    p=point(1,0);tap(p);assert(page.IsCursorSnapped());
+    system.ClearMeasurementBuffer();
+    system.Buffer.AddSample(0,1,.001f);system.Buffer.AddSample(100,2,.001f);
+    system.Buffer.AddSample(200,3,.004f);system.Buffer.AddSample(300,4,.005f);
+    system.Buffer.AddSample(301,4,.008f);
+    page.Draw();assert(!page.IsCursorSnapped()); // same count and values, new generation
+    // Touch before a redraw must consume the new view, not stale ring pointers.
+    system.Buffer.Reset();page.TouchStart(400,220);page.TouchEnd(400,220);assert(!page.IsCursorSnapped());
+    system.Buffer.AddSample(0,1,.001f);
+    for(unsigned n=1;n<BufferClass::Capacity;++n) system.Buffer.AddSample(0,3,.003f);
+    page.Open();Press(page,26);p=point(0,0);tap(p);assert(page.IsCursorSnapped());
+    system.Buffer.AddSample(0,3,.003f);page.Draw();assert(!page.IsCursorSnapped()); // selected point expired
+    // Invalid samples, including invalid resistance, never attract the cursor.
+    system.Buffer.Reset();system.Buffer.AddSample(0,1,0);
+    page.Open();SelectGraphMeasurement(page,3);Press(page,26);tap({400,220});assert(!page.IsCursorSnapped());
+    // Repeated voltage on a non-monotonic I(V) trace: use screen distance, not just X.
+    system.Buffer.Reset();system.Buffer.AddSample(0,1,.001f);system.Buffer.AddSample(1,2,.004f);system.Buffer.AddSample(2,1,.008f);
+    page.Open(true);Press(page,26);p=point(2,1);tap(p);assert(page.IsCursorSnapped());
+    const auto& iv=page.GetGraphState();
+    Near(iv.X().start+iv.cursorX[0]*iv.X().division*10,1);
+    Near(iv.y[1].start+iv.cursorY[0]*iv.y[1].division*6,.008f);
+    page.TouchStart(p.first,p.second);page.TouchMove(p.first+45,p.second);page.TouchEnd(p.first+45,p.second);
+    assert(!page.IsCursorSnapped());
+    tap(point(1,1));assert(page.IsCursorSnapped());Press(page,4);assert(page.IsCursorSnapped());
+    p=point(1,1);
+    TouchFrame pinch;pinch.count=2;
+    pinch.points[0]={static_cast<int16_t>(p.first-40),static_cast<int16_t>(p.second),0};
+    pinch.points[1]={static_cast<int16_t>(p.first+40),static_cast<int16_t>(p.second),1};
+    page.HandleMultiTouch(pinch);
+    pinch.points[0].x-=20;pinch.points[1].x+=20;page.HandleMultiTouch(pinch);
+    page.HandleMultiTouch(TouchFrame{});page.Draw();assert(page.IsCursorSnapped());
+    Near(page.GetGraphState().X().start+page.GetGraphState().cursorX[0]*page.GetGraphState().X().division*10,2);
+    Press(page,25);assert(!page.IsCursorSnapped());Press(page,26);
+    tap(point(1,1));assert(page.IsCursorSnapped());page.Open(false);assert(!page.IsCursorSnapped());
+    system.Buffer.Reset();auto failed=Hardware::MakeMeasurement(0,1,.001f);failed.Fault=Hardware::Error::Unavailable;
+    system.Buffer.AddSample(failed);page.Open();Press(page,26);tap({400,220});assert(!page.IsCursorSnapped());
+    // Every quantity can be captured on the right, with its own scale, unit and color.
+    system.Buffer.Reset();system.Buffer.AddSample(0,1,4);system.Buffer.AddSample(100,2,1);system.Buffer.AddSample(200,4,3);
+    const char* names[]={"Voltage","Current","Power","Resistance"};
+    const char* units[]={"V","A","W","Ohm"};
+    const uint32_t colors[]={Theme::MeasurementVoltage,Theme::MeasurementCurrent,Theme::MeasurementPower,Theme::MeasurementResistance};
+    for(unsigned primary=0;primary<4;++primary) for(unsigned second=0;second<4;++second) {
+        if(primary==second) continue;
+        page.Open(false);SelectGraphAdditional(page,-1);SelectGraphMeasurement(page,primary);
+        SelectGraphAdditional(page,second);Press(page,26);
+        int candidate=-1;
+        for(unsigned n=0;n<3;++n) if(abs(point(n,primary).second-point(n,second).second)>40) {candidate=n;break;}
+        assert(candidate>=0);p=point(candidate,second);tap(p);
+        assert(page.IsCursorSnapped() && page.GetGraphState().selected==primary);
+        texts.clear();page.Draw();double value;
+        assert(GraphState::Value(system.Buffer.View()[candidate],static_cast<GraphState::Quantity>(second),value));
+        char number[32],expected[100];GraphState::FormatValue(value,units[second],number,sizeof(number));
+        snprintf(expected,sizeof(expected),"Cursor Y: %s",number);
+        assert(std::find(texts.begin(),texts.end(),expected)!=texts.end());
+        snprintf(expected,sizeof(expected),"Snapped: %s. Drag away to release.",names[second]);
+        assert(std::find(texts.begin(),texts.end(),expected)!=texts.end());assert(cursorValueColor==colors[second]);
+    }
+    // A crossing does not steal an active secondary capture. A fresh tap can choose anew.
+    system.Buffer.Reset();system.Buffer.AddSample(0,1,1);system.Buffer.AddSample(100,2,3);system.Buffer.AddSample(200,3,3);
+    page.Open();SelectGraphAdditional(page,-1);SelectGraphMeasurement(page,0);SelectGraphAdditional(page,1);Press(page,26);
+    p=point(1,1);page.TouchStart(p.first,p.second);assert(page.IsCursorSnapped());
+    p=point(2,1);page.TouchMove(p.first,p.second);page.TouchEnd(p.first,p.second);texts.clear();page.Draw();
+    assert(std::find(texts.begin(),texts.end(),"Snapped: Current. Drag away to release.")!=texts.end());
+    tap(p);texts.clear();page.Draw();
+    assert(std::find(texts.begin(),texts.end(),"Snapped: Voltage. Drag away to release.")!=texts.end());
+    puts("PASS: magnetic cursor catch/release/reacquire, both curves/all quantities, units/colors, crossing lock, live tracking, reset/refill, ring expiry and I/V");
+}
+
 int main()
 {
     CheckExtremaCache();
+    CheckCursorSnap();
     {
         SystemClass system;system.Buffer.AddSample(0,1,.001f);system.Buffer.AddSample(1000,3,.002f);
         GraphPage page(0,0,800,480);page.SetSystem(&system);page.Open();
