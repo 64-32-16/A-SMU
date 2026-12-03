@@ -71,6 +71,10 @@ CurrentSourcePanel::CurrentSourcePanel()
     _limitButton.SetTextColor(Theme::MainButtonText);
     _limitButton.SetTextOptions(OPT_CENTER);
 
+    _rangeButton.SetBold(true);
+    _sourceModeButton.SetBold(true);
+    _sourceButton.SetBold(true);
+    _limitButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -154,6 +158,10 @@ CurrentSourcePanel::CurrentSourcePanel(int16_t x, int16_t y, int16_t w, int16_t 
     _limitButton.SetTextColor(Theme::MainButtonText);
     _limitButton.SetTextOptions(OPT_CENTER);
 
+    _rangeButton.SetBold(true);
+    _sourceModeButton.SetBold(true);
+    _sourceButton.SetBold(true);
+    _limitButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -275,11 +283,11 @@ void CurrentSourcePanel::UpdateTexts()
     _valueLabel.SetText(_readingTextBuffer);
     if (_system->GetCurrentRangeMode() == RangeMode::Auto)
     {
-        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "AUTO\n%s", _system->GetCurrentRangeText());
+        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "AUTO\n+/- %s", _system->GetCurrentRangeText());
     }
     else
     {
-        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n%s", _system->GetCurrentRangeText());
+        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n+/- %s", _system->GetCurrentRangeText());
     }
 
     if(_system->IsSweepRunning()) snprintf(_rangeTextBuffer,sizeof(_rangeTextBuffer),"SWEEP\nRANGE");

@@ -37,56 +37,110 @@ bool Scpi::Execute(const char* line,char* reply,size_t capacity) {
         snprintf(reply,capacity,"%d,\"%s\"\n",int(_error),GetEventDefinition(_error).text);
         _error=EventCode::None;return true;
     }
+    const bool sweeping=_system.IsSweepRunning();
+    const bool activeVoltage=sweeping?_system.GetSweepSettings().voltageMode:
+        _system.GetSourceMode()==SourceMode::Voltage;
     if(Equal(start,"SOUR:FUNC?") || Equal(start,"SOURCE:FUNCTION?")) {
-        Reply(reply,capacity,(_system.IsSweepRunning()?_system.GetSweepSettings().voltageMode:
-            _system.GetSourceMode()==SourceMode::Voltage)?"VOLT":"CURR");return true;
+        Reply(reply,capacity,activeVoltage?"VOLT":"CURR");return true;
     }
-    const bool voltageQuery=Equal(start,"SOUR:VOLT?") || Equal(start,"SOURCE:VOLTAGE?");
-    const bool currentQuery=Equal(start,"SOUR:CURR?") || Equal(start,"SOURCE:CURRENT?");
-    if(voltageQuery || currentQuery) {
-        const bool sweeping=_system.IsSweepRunning();
-        const bool activeVoltage=sweeping?_system.GetSweepSettings().voltageMode:
-            _system.GetSourceMode()==SourceMode::Voltage;
-        if(activeVoltage!=voltageQuery) {Error(EventCode::SettingsConflict);return false;}
-        const float value=sweeping?_system.GetSweepProgress().setpoint:
-            (voltageQuery?_system.GetVoltageSourceValue():_system.GetCurrentSourceValue());
-        snprintf(reply,capacity,"%.9g\n",static_cast<double>(value));return true;
+    const bool measureVoltage=Equal(start,"MEAS:VOLT?") || Equal(start,"MEASURE:VOLTAGE?");
+    const bool measureCurrent=Equal(start,"MEAS:CURR?") || Equal(start,"MEASURE:CURRENT?");
+    if(measureVoltage || measureCurrent || Equal(start,"READ?")) {
+        // Core 0 owns this record: voltage, current and status share one snapshot.
+        const auto sample=_system.GetMeasurement();
+        const bool invalid=sample.Fault!=Hardware::Error::None ||
+            !isfinite(sample.Voltage) || !isfinite(sample.Current);
+        char voltage[24],current[24];
+        if(invalid) {strcpy(voltage,"NAN");strcpy(current,"NAN");}
+        else {
+            snprintf(voltage,sizeof(voltage),"%.9g",double(sample.Voltage));
+            snprintf(current,sizeof(current),"%.9g",double(sample.Current));
+        }
+        if(measureVoltage || measureCurrent) Reply(reply,capacity,measureVoltage?voltage:current);
+        else {
+            const unsigned status=((sample.Flags&Hardware::OutputOn)?1u:0u) |
+                ((sample.Flags&Hardware::VoltageOverrange)?2u:0u) |
+                ((sample.Flags&Hardware::CurrentOverrange)?4u:0u) | (invalid?8u:0u);
+            snprintf(reply,capacity,"%s,%s,%u\n",voltage,current,status);
+        }
+        return true;
     }
     if(Equal(start,"OUTP?") || Equal(start,"OUTPUT?")) {
         Reply(reply,capacity,_system.GetOutputOn()?"1":"0");return true;
     }
-    char* value=nullptr;
-    bool current=false,function=false;
-    // Case-insensitive command header, with a mandatory space before data.
-    char* space=start;while(*space && !isspace(static_cast<unsigned char>(*space))) ++space;
-    if(*space) {
-        *space++=0;
-        if(Equal(start,"SOUR:VOLT") || Equal(start,"SOURCE:VOLTAGE")) value=space;
-        else if(Equal(start,"SOUR:CURR") || Equal(start,"SOURCE:CURRENT")) {value=space;current=true;}
-        else if(Equal(start,"SOUR:FUNC") || Equal(start,"SOURCE:FUNCTION")) {value=space;function=true;}
-    }
-    if(value) {
-        while(isspace(static_cast<unsigned char>(*value))) ++value;
-        if(function) {
-            if(_system.IsSweepRunning()) {Error(EventCode::SettingsConflict);return false;}
-            if(Equal(value,"VOLT") || Equal(value,"VOLTAGE")) _system.SetSourceMode(SourceMode::Voltage);
-            else if(Equal(value,"CURR") || Equal(value,"CURRENT")) _system.SetSourceMode(SourceMode::Current);
-            else Error(EventCode::DataOutOfRange);
-            return false;
-        }
-        if(_system.GetSourceMode()!=(current?SourceMode::Current:SourceMode::Voltage) || _system.IsSweepRunning()) {
-            Error(EventCode::SettingsConflict);return false;
-        }
-        char* tail=nullptr;const double parsed=strtod(value,&tail);
-        while(tail && isspace(static_cast<unsigned char>(*tail))) ++tail;
-        if(tail==value || !tail || *tail || !isfinite(parsed) ||
-           parsed<(current?_system.GetCurrentSourceMin():_system.GetVoltageSourceMin()) ||
-           parsed>(current?_system.GetCurrentSourceMax():_system.GetVoltageSourceMax())) {
-            Error(EventCode::DataOutOfRange);return false;
-        }
-        if(current) _system.SetCurrentSourceValue(static_cast<float>(parsed));
-        else _system.SetVoltageSourceValue(static_cast<float>(parsed));
+    // Separate data and query suffix once; all setting paths share validation.
+    char* value=start;while(*value && !isspace(static_cast<unsigned char>(*value))) ++value;
+    if(*value) {*value++=0;while(isspace(static_cast<unsigned char>(*value))) ++value;}
+    const size_t headerLength=strlen(start);
+    const bool query=headerLength && start[headerLength-1]=='?';
+    if(query) start[headerLength-1]=0;
+    if(query && *value) {Error(EventCode::DataOutOfRange);return false;}
+    if(Equal(start,"OUTP") || Equal(start,"OUTPUT")) {
+        if(Equal(value,"OFF") || Equal(value,"0")) _system.SetOutputOn(false);
+        else if(Equal(value,"ON") || Equal(value,"1")) {
+            if(sweeping || !_system.HasHardwareBackend()) Error(EventCode::SettingsConflict);
+            else _system.SetOutputOn(true);
+        } else Error(EventCode::DataOutOfRange);
         return false;
     }
-    Error(EventCode::UndefinedHeader);return false;
+    if(Equal(start,"SOUR:FUNC") || Equal(start,"SOURCE:FUNCTION")) {
+        if(sweeping) Error(EventCode::SettingsConflict);
+        else if(Equal(value,"VOLT") || Equal(value,"VOLTAGE")) _system.SetSourceMode(SourceMode::Voltage);
+        else if(Equal(value,"CURR") || Equal(value,"CURRENT")) _system.SetSourceMode(SourceMode::Current);
+        else Error(EventCode::DataOutOfRange);
+        return false;
+    }
+    const bool voltage=Equal(start,"SOUR:VOLT") || Equal(start,"SOURCE:VOLTAGE");
+    const bool current=Equal(start,"SOUR:CURR") || Equal(start,"SOURCE:CURRENT");
+    const bool ilim=Equal(start,"SOUR:VOLT:ILIM") || Equal(start,"SOURCE:VOLTAGE:ILIM");
+    const bool vlim=Equal(start,"SOUR:CURR:VLIM") || Equal(start,"SOURCE:CURRENT:VLIM");
+    const bool vrange=Equal(start,"SOUR:VOLT:RANG") || Equal(start,"SOURCE:VOLTAGE:RANGE");
+    const bool irange=Equal(start,"SOUR:CURR:RANG") || Equal(start,"SOURCE:CURRENT:RANGE");
+    if(!(voltage || current || ilim || vlim || vrange || irange)) {
+        Error(EventCode::UndefinedHeader);return false;
+    }
+    if((!vrange && !irange && activeVoltage!=(voltage || ilim)) || (!query && sweeping)) {
+        Error(EventCode::SettingsConflict);return false;
+    }
+    if(query) {
+        const float result=vrange?_system.GetActiveVoltageRangeMax():
+            irange?_system.GetActiveCurrentRangeMax():
+            ilim?_system.GetCurrentLimitValue():vlim?_system.GetVoltageLimitValue():
+            sweeping?_system.GetSweepProgress().setpoint:
+            voltage?_system.GetVoltageSourceValue():_system.GetCurrentSourceValue();
+        snprintf(reply,capacity,"%.9g\n",double(result));return true;
+    }
+    char* tail=nullptr;const double parsed=strtod(value,&tail);
+    while(tail && isspace(static_cast<unsigned char>(*tail))) ++tail;
+    if(tail==value || !tail || *tail || !isfinite(parsed)) {
+        Error(EventCode::DataOutOfRange);return false;
+    }
+    if(vrange || irange) {
+        // Compare in the system's float representation, never round to another range.
+        const unsigned count=vrange?SystemClass::VoltageRangeCount:SystemClass::CurrentRangeCount;
+        for(unsigned i=0;i<count;++i) {
+            if(vrange) {
+                const auto range=SystemClass::GetVoltageRangeAt(i);
+                if(parsed>0 && float(parsed)==_system.GetVoltageRangeMax(range) && _system.IsVoltageRangeAvailable(range)) {
+                    _system.SetVoltageRangeMode(RangeMode::Manual);_system.SetVoltageRange(range);return false;
+                }
+            } else {
+                const auto range=SystemClass::GetCurrentRangeAt(i);
+                if(parsed>0 && float(parsed)==_system.GetCurrentRangeMax(range) && _system.IsCurrentRangeAvailable(range)) {
+                    _system.SetCurrentRangeMode(RangeMode::Manual);_system.SetCurrentRange(range);return false;
+                }
+            }
+        }
+        Error(EventCode::DataOutOfRange);return false;
+    }
+    const float minimum=ilim?_system.GetCurrentLimitMin():vlim?_system.GetVoltageLimitMin():
+        voltage?_system.GetVoltageSourceMin():_system.GetCurrentSourceMin();
+    const float maximum=ilim?_system.GetCurrentLimitMax():vlim?_system.GetVoltageLimitMax():
+        voltage?_system.GetVoltageSourceMax():_system.GetCurrentSourceMax();
+    if(parsed<minimum || parsed>maximum) {Error(EventCode::DataOutOfRange);return false;}
+    if(ilim) _system.SetCurrentLimitValue(float(parsed));
+    else if(vlim) _system.SetVoltageLimitValue(float(parsed));
+    else if(voltage) _system.SetVoltageSourceValue(float(parsed));
+    else _system.SetCurrentSourceValue(float(parsed));
+    return false;
 }

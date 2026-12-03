@@ -60,6 +60,9 @@ MeasurePanel::MeasurePanel()
     _functionButton.SetTextOptions(OPT_CENTER);
     _functionButton.SetText("Function");
 
+    _rangeButton.SetBold(true);
+    _triggerButton.SetBold(true);
+    _functionButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -129,6 +132,9 @@ MeasurePanel::MeasurePanel(int16_t x, int16_t y, int16_t w, int16_t h)
     _functionButton.SetTextOptions(OPT_CENTER);
     _functionButton.SetText("Function");
 
+    _rangeButton.SetBold(true);
+    _triggerButton.SetBold(true);
+    _functionButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -304,7 +310,7 @@ void MeasurePanel::FormatRangeButtonText(char* buffer, size_t bufferSize)
         case MeasureMode::Voltage:
             if (_system->GetVoltageRangeMode() == RangeMode::Auto)
             {
-                snprintf(buffer, bufferSize, "AUTO\n%s", _system->GetVoltageRangeText());
+                snprintf(buffer, bufferSize, "AUTO\n+/- %s", _system->GetVoltageRangeText());
             }
             else
             {
@@ -312,11 +318,11 @@ void MeasurePanel::FormatRangeButtonText(char* buffer, size_t bufferSize)
                 {
 
                     case VoltageRange::Range5V:
-                        snprintf(buffer, bufferSize, "RANGE\n5 V");
+                        snprintf(buffer, bufferSize, "RANGE\n+/- 5 V");
                         break;
 
                     case VoltageRange::Range30V:
-                        snprintf(buffer, bufferSize, "RANGE\n30 V");
+                        snprintf(buffer, bufferSize, "RANGE\n+/- 30 V");
                         break;
 
                     default:
@@ -329,11 +335,11 @@ void MeasurePanel::FormatRangeButtonText(char* buffer, size_t bufferSize)
         case MeasureMode::Current:
             if (_system->GetCurrentRangeMode() == RangeMode::Auto)
             {
-                snprintf(buffer, bufferSize, "AUTO\n%s", _system->GetCurrentRangeText());
+                snprintf(buffer, bufferSize, "AUTO\n+/- %s", _system->GetCurrentRangeText());
             }
             else
             {
-                snprintf(buffer, bufferSize, "RANGE\n%s", _system->GetCurrentRangeText());
+                snprintf(buffer, bufferSize, "RANGE\n+/- %s", _system->GetCurrentRangeText());
             }
             break;
 

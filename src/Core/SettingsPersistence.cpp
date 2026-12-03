@@ -63,9 +63,8 @@ public:
         const float vs=GetFloat(p+24),vl=GetFloat(p+28),cs=GetFloat(p+32),cl=GetFloat(p+36);
         const auto vr=static_cast<VoltageRange>(p[10]);const auto ir=static_cast<CurrentRange>(p[12]);
         const auto vm=static_cast<RangeMode>(p[9]);const auto im=static_cast<RangeMode>(p[11]);
-        // I_SET may exceed the selected measurement range; V1 also contains
-        // inactive source values. Validate physical limits, not interactive
-        // range side effects, so accepted configurations round-trip.
+        // Older records may contain an I_SET beyond a manual current range.
+        // Validate physical limits first, then normalize that legacy state.
         const float vmax=s.GetVoltageRangeMax(SystemClass::GetVoltageRangeAt(SystemClass::VoltageRangeCount-1));
         const float imax=s.GetCurrentRangeMax(SystemClass::GetCurrentRangeAt(SystemClass::CurrentRangeCount-1));
         if(!isfinite(vs) || !isfinite(vl) || !isfinite(cs) || !isfinite(cl) ||
@@ -83,6 +82,8 @@ public:
         const bool legacy=Get16(p+4)==1;
         s._voltageSetpoint=legacy && s._sourceMode==SourceMode::Current?vl:vs;
         s._currentSetpoint=legacy && s._sourceMode==SourceMode::Voltage?cl:cs;
+        if(im==RangeMode::Manual && fabsf(s._currentSetpoint)>s.GetCurrentSourceMax())
+            s._currentSetpoint=0.0f;
         s.RecalculateAutoVoltageRange();s.RecalculateAutoCurrentRange();s._hardwareDirty=true;
         return true;
     }

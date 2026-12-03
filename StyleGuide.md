@@ -74,9 +74,9 @@ Stand: 25.11.2026. Nutzerentscheidung: **System Settings** ist die visuelle Vorl
 
 Vor einer neuen Dialogimplementierung vorhandene Dialoge pruefen und wiederverwenden. U/I-Range verwenden in Hauptansicht und Measure Settings dieselbe SourceRangePopup-Instanz, keine eigene Auswahl je Seite. Bestehende Dialoggestaltung nur zentral aendern.
 
-## Simulation mit fuenf Einstellzeilen
+## Simulation mit drei Einstellzeilen
 
-Simulation verwendet den gemeinsamen Kopf und MENU/HOME oben rechts. Fuer die zusaetzlichen Last-, Einheiten- und Bereichsbuttons gilt ein kompakteres Raster: Labels rechtsbuendig x=240, Werte ab x=260, fuenf Zeilen ab y=74 mit 64 Pixel Abstand. Schrift 28 fuer Labels und Werte, 26 fuer Hinweise. I-Bereichsbuttons zeigen den Bereichsnamen und direkt darunter ON/OFF; der aktive Bereich bleibt gesperrt. Live-Messwerte und Ausgangsstatus stehen unter dem Formular. Der vorhandene NumericEntryDialog wird weiterverwendet.
+Simulation verwendet den gemeinsamen Kopf und MENU/HOME oben rechts. Fuer die zusaetzlichen Last- und Einheitenbuttons gilt ein kompakteres Raster: Labels rechtsbuendig x=240, Werte ab x=260, drei Zeilen ab y=74 mit 64 Pixel Abstand. Schrift 28 fuer Labels und Werte, 26 fuer Hinweise. V-Range und I-Range werden ueber HOME eingestellt; auf der Simulationsseite gibt es keine Bereichsschalter. Live-Messwerte und Ausgangsstatus stehen unter dem Formular. Der vorhandene NumericEntryDialog wird weiterverwendet.
 
 ## Source Settings
 

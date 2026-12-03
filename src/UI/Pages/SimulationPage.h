@@ -20,8 +20,9 @@ private:
     void Action(unsigned id);
     static bool AcceptResistance(void* context,double value);
     SystemClass* _system=&System;
-    Button _buttons[17];
-    char _captions[17][48]={};
+    static constexpr unsigned ButtonCount=11;
+    Button _buttons[ButtonCount];
+    char _captions[ButtonCount][48]={};
     NumericEntryDialog _editor;
     unsigned _unit=0; // entry/display unit only; resistance belongs to SystemClass
 };

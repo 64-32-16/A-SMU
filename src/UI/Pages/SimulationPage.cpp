@@ -35,7 +35,7 @@ void SimulationPage::Layout() {
     const auto& s=_system->GetSimulationSettings();
     const char* loads[]={"Resistor","Open","Short","Diode"};
     for(unsigned i=0;i<4;++i) {
-        const unsigned id=i<3?3+i:16;
+        const unsigned id=i<3?3+i:10;
         Configure(id,loads[i],ValueX+i*132,RowY(1),124,FieldHeight);
         _buttons[id].SetEnabled(!_system->IsSweepRunning());
         if(i==static_cast<unsigned>(s.load)) _buttons[id].SetBackgroundColor(Theme::SourceBlue);
@@ -47,32 +47,17 @@ void SimulationPage::Layout() {
         if(i==_unit) _buttons[7+i].SetBackgroundColor(Theme::SourceBlue);
     }
     _buttons[6].SetEnabled(s.load==Hardware::LoadType::Resistor);
-    for(unsigned i=0;i<SystemClass::VoltageRangeCount;++i) {
-        const auto r=SystemClass::GetVoltageRangeAt(i);const bool available=_system->IsVoltageRangeAvailable(r);
-        snprintf(text,sizeof(text),"%s: %s",SystemClass::GetVoltageRangeText(r),available?"ON":"OFF");
-        Configure(10+i,text,ValueX+i*176,RowY(3),168,FieldHeight);
-        _buttons[10+i].SetEnabled(r!=_system->GetVoltageRange());
-    }
-    for(unsigned i=0;i<SystemClass::CurrentRangeCount;++i) {
-        const auto r=SystemClass::GetCurrentRangeAt(i);const bool available=_system->IsCurrentRangeAvailable(r);
-        // Range names stay readable; availability is shown by ON/OFF below each button.
-        Configure(12+i,SystemClass::GetCurrentRangeText(r),ValueX+i*132,RowY(4),124,36);
-        _buttons[12+i].SetBackgroundColor(available?Theme::SourceBlue:Theme::MainButtonBackground);
-        _buttons[12+i].SetEnabled(r!=_system->GetCurrentRange());
-    }
 
 }
 void SimulationPage::Action(unsigned id) {
     if(id==2) _system->SetSimulationEnabled(!_system->GetSimulationEnabled());
     else if(id>=3 && id<=5) _system->SetSimulationLoad(static_cast<Hardware::LoadType>(id-3));
-    else if(id==16) _system->SetSimulationLoad(Hardware::LoadType::Diode);
+    else if(id==10) _system->SetSimulationLoad(Hardware::LoadType::Diode);
     else if(id==6) {
         char title[48];snprintf(title,sizeof(title),"SET RESISTANCE [%s]",units[_unit]);
         _editor.Open(title,_system->GetSimulationSettings().resistance/factors[_unit],AcceptResistance,this);
     }
     else if(id>=7 && id<=9) _unit=id-7;
-    else if(id==10 || id==11) {const auto r=static_cast<VoltageRange>(id-10);_system->SetVoltageRangeAvailable(r,!_system->IsVoltageRangeAvailable(r));}
-    else if(id>=12 && id<=15) {const auto r=SystemClass::GetCurrentRangeAt(id-12);_system->SetCurrentRangeAvailable(r,!_system->IsCurrentRangeAvailable(r));}
     Layout();
 }
 bool SimulationPage::AcceptResistance(void* context,double value) {
@@ -90,7 +75,7 @@ void SimulationPage::TouchEnd(int16_t x,int16_t y) {
     if(!IsVisible() || !IsEnabled()) return;
     if(_editor.IsVisible()) {_editor.TouchEnd(x,y);Layout();return;}
     int id=-1;
-    for(unsigned i=0;i<17;++i) if(_buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
+    for(unsigned i=0;i<ButtonCount;++i) if(_buttons[i].IsEnabled() && _buttons[i].IsPressed() && _buttons[i].Contains(x,y)) id=i;
     Panel::TouchEnd(x,y);if(id>=2) Action(id);
 }
 void SimulationPage::Draw() {
@@ -98,17 +83,13 @@ void SimulationPage::Draw() {
     if(_editor.IsVisible()) {_editor.Draw();return;}
     Layout();
     MenuPageStyle::Header("SIMULATION");
-    const char* labels[]={"Simulation","Load","Resistance","V ranges","I ranges"};
-    const char* hints[]={"Virtual device","Select test load","Resistor load only","Available ranges","Active range locked"};
-    for(unsigned row=0;row<5;++row) {
+    const char* labels[]={"Simulation","Load","Resistance"};
+    const char* hints[]={"Virtual device","Select test load","Resistor load only"};
+    for(unsigned row=0;row<3;++row) {
         Text(LabelX,RowY(row),labels[row],Theme::SourceBlue,MenuPageStyle::TextFont,OPT_RIGHTX);
         Text(LabelX,RowY(row)+29,hints[row],Theme::ToolbarText,MenuPageStyle::HintFont,OPT_RIGHTX);
     }
     Text(784,RowY(0)+24,_system->GetBackendText(),Theme::FocusYellow,28,OPT_RIGHTX|OPT_CENTERY);
-    for(unsigned i=0;i<SystemClass::CurrentRangeCount;++i) {
-        const bool available=_system->IsCurrentRangeAvailable(SystemClass::GetCurrentRangeAt(i));
-        Text(ValueX+i*132+62,RowY(4)+38,available?"ON":"OFF",Theme::ToolbarText,MenuPageStyle::TextFont,OPT_CENTERX);
-    }
     const auto& m=_system->GetMeasurement();char u[32],i[32],p[32],text[128];
     if(m.Fault==Hardware::Error::None) {
         GraphState::FormatValue(m.Voltage,"V",u,sizeof(u),5);GraphState::FormatValue(m.Current,"A",i,sizeof(i),5);

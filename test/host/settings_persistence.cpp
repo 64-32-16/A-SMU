@@ -113,6 +113,7 @@ int main() {
     // Migrate distinct V1 source/limit slots using only the formerly active pair.
     for(unsigned mode=0;mode<2;++mode) {
         MemoryStorage legacy=valid;legacy.bytes[4]=1;legacy.bytes[6]=48;legacy.bytes[14]=mode;
+        legacy.bytes[12]=static_cast<uint8_t>(CurrentRange::Range1A);
         const float oldValues[]={-4,12,-.02f,.03f};
         memcpy(legacy.bytes+24,oldValues,sizeof(oldValues));UpdateCrc(legacy);
         SystemClass migrated;assert(migrated.BeginPersistentSettings(legacy));
@@ -128,6 +129,16 @@ int main() {
         assert(loaded.GetVoltageSetpoint()==switchedV && loaded.GetCurrentSetpoint()==switchedI);
         assert(!loaded.ServicePersistentSettings(1));
     }
+    // Older saved limits beyond a manual current range become zero on load.
+    MemoryStorage oversizedLimit=valid;
+    oversizedLimit.bytes[11]=static_cast<uint8_t>(RangeMode::Manual);
+    oversizedLimit.bytes[12]=static_cast<uint8_t>(CurrentRange::Range1mA);
+    const float oldCurrent=0.1f;
+    memcpy(oversizedLimit.bytes+32,&oldCurrent,sizeof(oldCurrent));UpdateCrc(oversizedLimit);
+    SystemClass normalized;assert(normalized.BeginPersistentSettings(oversizedLimit));
+    assert(normalized.GetCurrentRange()==CurrentRange::Range1mA);
+    assert(normalized.GetCurrentLimitValue()==0);
+    assert(normalized.HasPendingSettings());
     // Nested edits release only after the final end; retries survive millis wrap.
     MemoryStorage nestedStorage;SystemClass nested;nested.BeginPersistentSettings(nestedStorage);
     nested.BeginSettingsEdit();nested.BeginSettingsEdit();nested.SetKeyClick(false);

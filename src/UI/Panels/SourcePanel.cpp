@@ -210,8 +210,9 @@ void SourcePanel::DrawNavigation()
     GD.cmd_fgcolor(0x313131);
     GD.ColorRGB(Theme::ToolbarText);
     GD.cmd_button(GetX(), GetY(), GetWidth(), 32, Theme::FontLabel, OPT_FLAT, "");
-    GD.cmd_text(GetX() + 20, GetY() + 16, Theme::FontLabel, OPT_CENTERY,
-                _menuVisible ? "Menu - tap to return" : titles[_view]);
+    const char* heading = _menuVisible ? "Menu - tap to return" : titles[_view];
+    GD.cmd_text(GetX() + 20, GetY() + 16, Theme::FontLabel, OPT_CENTERY, heading);
+    GD.cmd_text(GetX() + 21, GetY() + 16, Theme::FontLabel, OPT_CENTERY, heading);
     if (!_menuVisible)
     {
         GD.VertexFormat(0);

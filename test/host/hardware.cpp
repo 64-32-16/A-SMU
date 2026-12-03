@@ -85,12 +85,13 @@ int main() {
     Near(sample->GetPower(),system.GetMeasurement().GetPower());assert(sample->Flags==system.GetMeasurement().Flags);
     auto count=system.Buffer.GetCount();system.ExecuteAt(101);assert(system.Buffer.GetCount()==count);
     system.SetSimulationResistance(100);system.ExecuteAt(102);assert(system.Buffer.GetCount()==count+1);NoisyNear(system.GetVoltage(),2);
-    system.SetCurrentRange(CurrentRange::Range1mA);system.ExecuteAt(103);Near(system.GetCurrentLimitValue(),.02);
-    assert(system.GetMeasurement().Flags&CurrentOverrange);NoisyNear(system.GetCurrent(),.02);
+    system.SetCurrentRange(CurrentRange::Range1mA);system.ExecuteAt(103);Near(system.GetCurrentLimitValue(),0);
+    assert(!(system.GetMeasurement().Flags&CurrentOverrange));NoisyNear(system.GetCurrent(),0);
     assert(!system.SetCurrentRangeAvailable(CurrentRange::Range1mA,false));
     assert(system.SetCurrentRangeAvailable(CurrentRange::Range100mA,false));
     system.SetCurrentRange(CurrentRange::Range100mA);assert(system.GetCurrentRange()==CurrentRange::Range1mA);
-    system.SetCurrentRangeMode(RangeMode::Auto);system.ExecuteAt(104);assert(system.GetCurrentRange()==CurrentRange::Range1A);
+    system.SetCurrentRangeMode(RangeMode::Auto);system.SetCurrentLimitValue(.02f);
+    system.ExecuteAt(104);assert(system.GetCurrentRange()==CurrentRange::Range1A);
     assert(!(system.GetMeasurement().Flags&CurrentOverrange));
     assert(!system.SetVoltageRangeAvailable(VoltageRange::Range5V,false));
     assert(system.SetVoltageRangeAvailable(VoltageRange::Range30V,false));system.SetVoltageRangeMode(RangeMode::Auto);

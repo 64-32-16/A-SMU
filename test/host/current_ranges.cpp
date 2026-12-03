@@ -17,7 +17,7 @@ int main() {
         system.SetCurrentRange(ranges[i]);
         near(system.GetCurrentSourceMax(), limits[i]);
         near(system.GetCurrentSourceMin(), -limits[i]);
-        near(system.GetCurrentLimitMax(), 1.0f);
+        near(system.GetCurrentLimitMax(), limits[i]);
         near(system.GetCurrentLimitMin(), 0);
         system.SetCurrentSourceValue(-limits[i]);
         near(system.GetCurrentSourceValue(), -limits[i]);
@@ -27,6 +27,7 @@ int main() {
         system.SetCurrentSourceValue(limits[i] * 1.01f);
         near(system.GetCurrentSourceValue(), limits[i]);
         system.SetCurrentLimitValue(limits[i]);
+        system.SetCurrentLimitValue(limits[i] * 1.01f);
         system.SetCurrentLimitValue(1.01f);
         system.SetCurrentLimitValue(-limits[i]);
         near(system.GetCurrentLimitValue(), limits[i]);
@@ -41,14 +42,14 @@ int main() {
             assert(system.GetCurrentRange() == ranges[i + 1]);
         }
     }
-    // A smaller measurement range preserves the single I_SET, including its source alias.
+    // A smaller manual range resets an out-of-range I_SET, including its limit alias.
     system.Reset();
     system.SetCurrentRange(CurrentRange::Range1A);
     system.SetCurrentSourceValue(0.2f);
     system.SetCurrentLimitValue(0.3f);
     system.SetCurrentRange(CurrentRange::Range10uA);
-    near(system.GetCurrentSourceValue(), 0.3f);
-    near(system.GetCurrentLimitValue(), 0.3f);
+    near(system.GetCurrentSourceValue(), 0.0f);
+    near(system.GetCurrentLimitValue(), 0.0f);
     // AUTO respects all current values, and can shrink after they change.
     system.Reset();
     system.SetCurrentRangeMode(RangeMode::Auto);

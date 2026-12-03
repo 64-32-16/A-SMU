@@ -328,7 +328,11 @@ void SystemClass::SetCurrentRange(CurrentRange range)
         RecalculateAutoCurrentRange();
     }
 
-    // The current measurement range must not alter I_SET (also the compliance).
+    if (_currentSetpoint < GetCurrentSourceMin() ||
+        _currentSetpoint > GetCurrentSourceMax())
+    {
+        _currentSetpoint = 0.0f;
+    }
 }
 
 ResistanceRange SystemClass::GetResistanceRange() const
@@ -624,7 +628,7 @@ float SystemClass::GetCurrentLimitMin() const
     return 0.0f;
 }
 
-float SystemClass::GetCurrentLimitMax() const {return 1.0f;}
+float SystemClass::GetCurrentLimitMax() const {return GetCurrentSourceMax();}
 
 const char* SystemClass::GetMeasureModeText() const
 {

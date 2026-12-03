@@ -97,6 +97,7 @@ void HeaderPanel::SetupControls()
     _menuButton.SetBackgroundColor(Theme::MainButtonBackground);
     _menuButton.SetTextColor(Theme::MainButtonText);
     _menuButton.SetTextOptions(OPT_CENTER);
+    _menuButton.SetBold(true);
 
     _triggerLabel.SetFont(Theme::FontHeader);
     _triggerLabel.SetTextColor(Theme::ToolbarText);

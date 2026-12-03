@@ -71,6 +71,10 @@ VoltageSourcePanel::VoltageSourcePanel()
     _limitButton.SetTextColor(Theme::MainButtonText);
     _limitButton.SetTextOptions(OPT_CENTER);
 
+    _rangeButton.SetBold(true);
+    _sourceModeButton.SetBold(true);
+    _sourceButton.SetBold(true);
+    _limitButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -154,6 +158,10 @@ VoltageSourcePanel::VoltageSourcePanel(int16_t x, int16_t y, int16_t w, int16_t 
     _limitButton.SetTextColor(Theme::MainButtonText);
     _limitButton.SetTextOptions(OPT_CENTER);
 
+    _rangeButton.SetBold(true);
+    _sourceModeButton.SetBold(true);
+    _sourceButton.SetBold(true);
+    _limitButton.SetBold(true);
     AddChild(&_topDivider);
     AddChild(&_titleLabel);
     AddChild(&_modeLabel);
@@ -275,7 +283,7 @@ void VoltageSourcePanel::UpdateTexts()
     _valueLabel.SetText(_readingTextBuffer);
     if (_system->GetVoltageRangeMode() == RangeMode::Auto)
     {
-        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "AUTO\n%s", _system->GetVoltageRangeText());
+        snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "AUTO\n+/- %s", _system->GetVoltageRangeText());
     }
     else
     {
@@ -283,11 +291,11 @@ void VoltageSourcePanel::UpdateTexts()
         {
 
             case VoltageRange::Range5V:
-                snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n5 V");
+                snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n+/- 5 V");
                 break;
 
             case VoltageRange::Range30V:
-                snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n30 V");
+                snprintf(_rangeTextBuffer, sizeof(_rangeTextBuffer), "RANGE\n+/- 30 V");
                 break;
 
             default:

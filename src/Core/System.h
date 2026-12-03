@@ -162,6 +162,9 @@ public:
     bool TriggerMeasurement();
     uint8_t GetNplcProfile() const {return _nplcProfile;}
     bool SetNplcProfile(uint8_t index);
+    bool HasHardwareBackend() const { return _backend!=nullptr; }
+    float GetActiveVoltageRangeMax() const { return IsSweepRunning()?_sweepVoltageRange:GetVoltageRangeMax(_voltageRange); }
+    float GetActiveCurrentRangeMax() const { return IsSweepRunning()?_sweepCurrentRange:GetCurrentRangeMax(_currentRange); }
     const Hardware::Measurement& GetMeasurement() const { return _measurement; }
     const Hardware::SimulationSettings& GetSimulationSettings() const {return _simulationSettings;}
     bool SetSimulationLoad(Hardware::LoadType load);
@@ -271,6 +274,8 @@ public:
     const char* GetRangeText() const;
     const char* GetVoltageRangeText() const;
     const char* GetCurrentRangeText() const;
+    float GetVoltageRangeMax(VoltageRange range) const;
+    float GetCurrentRangeMax(CurrentRange range) const;
     static constexpr uint8_t VoltageRangeCount = 2;
     static VoltageRange GetVoltageRangeAt(uint8_t index);
     static const char* GetVoltageRangeText(VoltageRange range);
@@ -294,8 +299,6 @@ private:
     void AutoAdjustCurrentRangeForValue(float value);
     void RecalculateAutoVoltageRange();
     void RecalculateAutoCurrentRange();
-    float GetVoltageRangeMax(VoltageRange range) const;
-    float GetCurrentRangeMax(CurrentRange range) const;
     Hardware::Request MakeHardwareRequest() const;
 
 private:

@@ -80,6 +80,9 @@ public:
      * @param font EVE-Fontnummer
      */
     void SetFont(uint8_t font);
+    // Draw the label twice with a one-pixel offset for a heavier appearance.
+    void SetBold(bool enabled) { _bold=enabled; }
+    bool IsBold() const { return _bold; }
     // Zero keeps the native EVE widget; nonzero uses the GDClass rounded fill.
     void SetCornerRadius(uint16_t radius);
     uint16_t GetCornerRadius() const;
@@ -183,6 +186,7 @@ private:
 
     ButtonClickHandler _onClick;
     bool _nativeFlat = false;
+    bool _bold = false;
 };
 
 #endif

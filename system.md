@@ -1,5 +1,27 @@
 # A-SMU System Rules
 
+## HOME-Range und Button-Schrift - 03.12.2026
+
+HOME zeigt bei Spannungs- und Strombereichen in Quelle und Messung
+`+/-` vor dem Bereichswert, auch bei AUTO. Widerstandsbereiche bleiben
+ohne Vorzeichen. Die Button-Texte auf HOME einschließlich MENU und der
+oberen Source-Navigation werden mit einem um ein Pixel versetzten zweiten
+Textzug kräftiger dargestellt; andere Seiten verwenden weiterhin ihre
+bisherige Button-Schrift.
+
+## Stromlimit und manueller Strombereich - 03.12.2026
+
+Neue Nutzerentscheidung: Das Stromlimit darf bei MANUAL den gewählten
+Strombereich nicht überschreiten. Bei ±1 mA erzeugt daher
+`SOUR:VOLT:ILIM 0.1` den SCPI-Fehler `-222,"Data out of range"` und ändert
+`I_SET` nicht. GUI-Zahleneditor und SystemClass verwenden dieselbe Grenze.
+Bei AUTO gilt der größte verfügbare Strombereich als Eingabegrenze; nach
+Übernahme wird der Bereich automatisch aufgelöst. Wird ein manueller Bereich
+unter einen vorhandenen `I_SET`-Betrag verkleinert, wird `I_SET` auf null
+gesetzt. Dasselbe gilt beim Laden älterer gespeicherter Einstellungen mit
+einem nicht mehr zulässigen `I_SET`. Diese Regel ersetzt die Aussage vom
+27.11.2026, dass Strom-Compliance unabhängig vom Strommessbereich ist.
+
 ## Wertbuttons mit lesbaren Einheiten - 02.12.2026
 
 Wertbuttons fuer physikalische Groessen verwenden die zentrale

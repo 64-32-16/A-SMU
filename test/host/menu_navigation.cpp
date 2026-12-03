@@ -268,6 +268,15 @@ int main()
     Tap(sourceRoot,limit.GetChild(15));Tap(sourceRoot,limit.GetChild(1));Tap(sourceRoot,limit.GetChild(19));
     Tap(sourceRoot,limit.GetChild(16));assert(!limit.IsOpen() && system.GetCurrentLimitValue()>0.00099f && system.GetCurrentLimitValue()<0.00101f);
     assert(system.GetVoltageLimitValue()==1.0f); // correct opposite quantity for each mode
+    system.SetCurrentRange(CurrentRange::Range1mA);
+    Tap(sourceRoot,source.GetChild(4));assert(limit.IsOpen());
+    Tap(sourceRoot,limit.GetChild(15));Tap(sourceRoot,limit.GetChild(0));
+    Tap(sourceRoot,limit.GetChild(10));Tap(sourceRoot,limit.GetChild(1));
+    Tap(sourceRoot,limit.GetChild(18)); // 0.1 A exceeds the manual 1-mA range.
+    assert(!limit.GetChild(16)->IsEnabled());
+    Tap(sourceRoot,limit.GetChild(16));assert(limit.IsOpen());
+    assert(system.GetCurrentLimitValue()>0.00099f && system.GetCurrentLimitValue()<0.00101f);
+    Tap(sourceRoot,limit.GetChild(17));assert(!limit.IsOpen());
     // A first decimal point replaces the formatted value; subsequent digits append.
     limit.Open(SourceMode::Current,NumberPadTargetType::LimitValue);
     Tap(limit,limit.GetChild(12));Tap(limit,limit.GetChild(2));Tap(limit,limit.GetChild(5));

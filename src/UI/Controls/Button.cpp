@@ -99,13 +99,27 @@ void Button::Draw()
 
         if (!customRounded) GD.cmd_button(_x, _y, _w, _h, _font, options, "");
         GD.ColorRGB(_enabled ? _textColor : _disabledTextColor);
-        GD.cmd_text(_x + (_w / 2), _y + (_h / 2) - 12, _font, OPT_CENTER, line1);
-        GD.cmd_text(_x + (_w / 2), _y + (_h / 2) + 12, _font, OPT_CENTER, line2);
+        const int16_t textX = _x + (_w / 2);
+        const int16_t firstY = _y + (_h / 2) - 12;
+        const int16_t secondY = _y + (_h / 2) + 12;
+        GD.cmd_text(textX, firstY, _font, OPT_CENTER, line1);
+        GD.cmd_text(textX, secondY, _font, OPT_CENTER, line2);
+        if (_bold)
+        {
+            GD.cmd_text(textX + 1, firstY, _font, OPT_CENTER, line1);
+            GD.cmd_text(textX + 1, secondY, _font, OPT_CENTER, line2);
+        }
         return;
     }
 
-    if (!customRounded) GD.cmd_button(_x, _y, _w, _h, _font, options, _text);
-    else GD.cmd_text(_x + _w / 2, _y + _h / 2, _font, OPT_CENTER, _text);
+    if (!customRounded) GD.cmd_button(_x, _y, _w, _h, _font, options, _bold ? "" : _text);
+    if (customRounded || _bold)
+    {
+        const int16_t textX = _x + _w / 2;
+        const int16_t textY = _y + _h / 2;
+        GD.cmd_text(textX, textY, _font, OPT_CENTER, _text);
+        if (_bold) GD.cmd_text(textX + 1, textY, _font, OPT_CENTER, _text);
+    }
 }
 
 bool Button::IsFocusable() const
