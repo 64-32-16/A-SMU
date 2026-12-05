@@ -11,10 +11,9 @@ die Aufzeichnung im Live-Ring mit bisherigem Zeitursprung fort. Beide liegen auf
 Das Archiv bleibt bis CLEAR, Reset oder neuem Sweep erhalten. GUI-Ansichten
 besitzen keine eigenen Messdaten- oder Geraetezustandskopien.
 
-Pico-2-Build vom 05.12.2026, ASMU_UI_TIMING=1: RAM 153996 -> 170388 Byte
-(+16392; 32,5 % von 524288), Flash 245516 -> 245908 Byte (+392).
-Gegenueber dem vorherigen Stand mit Zeitachsen-Neustart: +8 Byte RAM und
-+32 Byte Flash fuer den unabhaengig vom Samplezaehler erhaltenen Zeitursprung.
+Pico-2-Build vom 05.12.2026, ASMU_UI_TIMING=1: RAM 153996 -> 170380 Byte
+(+16384; 32,5 % von 524288), Flash 245516 -> 245868 Byte (+352).
+Jeder neue Sweep fuehrt CLEAR BUFFER aus; OUTPUT ON nach dem Sweep setzt die bestehende Zeitachse fort.
 Firmware-Stacks unveraendert. Host-Tests und Build erfolgreich; noch nicht
 auf das Geraet geflasht. Ablauf: [Sweep.md](Sweep.md).
 

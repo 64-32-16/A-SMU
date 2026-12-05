@@ -953,15 +953,10 @@ BufferStatistics SystemClass::GetMeasurementStatistics() const
 
 void SystemClass::ClearMeasurementBuffer()
 {
-    ClearMeasurementHistory(false);
-}
-
-void SystemClass::ClearMeasurementHistory(bool preserveTimeOrigin)
-{
     AbortSweep();_sweepHistory=false;_savedSweepCount=0;_sweepProgress=SweepProgress();
     if(_acquisition) _acquisition->Clear();
     _acquisitionStats=Hardware::AcquisitionStats();
-    Buffer.Reset(preserveTimeOrigin);
+    Buffer.Reset();
 }
 
 bool SystemClass::SetIVGraphStyle(GraphStyle style)
@@ -1045,7 +1040,7 @@ bool SystemClass::SetSweepSettings(const SweepSettings& s) {
 }
 bool SystemClass::StartSweep() {
     if(!CanEnableOutput() || !_backend || IsSweepRunning() || !SetSweepSettings(_sweepSettings)) return false;
-    ClearMeasurementHistory(true);StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
+    ClearMeasurementBuffer();StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
     _sweepVoltageRange=GetVoltageRangeMax(_voltageRange);_sweepCurrentRange=GetCurrentRangeMax(_currentRange);
     const float span=fmaxf(fabsf(_sweepSettings.start),fabsf(_sweepSettings.end));
     const float voltage=_sweepSettings.voltageMode?span:GetVoltageLimitValue();

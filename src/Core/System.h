@@ -309,7 +309,6 @@ private:
     Hardware::Request MakeHardwareRequest() const;
     void FinishSweep();
     void ResumeLiveHistory();
-    void ClearMeasurementHistory(bool preserveTimeOrigin);
     void InvalidateLiveMeasurement();
 
 private:

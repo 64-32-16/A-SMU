@@ -1736,13 +1736,15 @@ int main()
         assert(GraphState::Time(*s.Buffer.GetLatest(),origin)>.19);
         assert(fabs(s.Buffer.GetLatest()->Voltage-3)<.001); // simulation noise
         Near(s.GetSweepHistory()[plan.points-1].Voltage,last.Voltage);
-        // A new sweep replaces points, not elapsed time since the last CLEAR.
+        // Starting a new sweep performs CLEAR, including archive and time origin.
         assert(s.StartSweep());
+        assert(s.Buffer.IsEmpty() && s.GetSweepHistory().Count()==0);
         for(unsigned t=240000;t<280000 && s.IsSweepRunning();t+=500) s.ExecuteAtTime(t/1000,t);
         assert(!s.IsSweepRunning() && s.Buffer.GetCount()==plan.points);
         home.Resolve(s.Buffer,s.Buffer.View());graph.Resolve(s.Buffer,s.Buffer.View());
-        assert(home.timeOrigin==origin && graph.timeOrigin==origin);
-        assert(s.Buffer.View()[0].TimeMs>=240 && GraphState::Time(s.Buffer.View()[0],origin)>.2);
+        assert(home.timeOrigin>=240 && graph.timeOrigin==home.timeOrigin);
+        assert(GraphState::Time(s.Buffer.View()[0],home.timeOrigin)==0);
+        assert(home.X().start==0 && graph.X().start==0 && graph.X().automatic);
         s.SetOutputOn(true);
         const auto generation=s.Buffer.GetResetGeneration();
         s.ReportBootCheck(BootManager::Component::Acquisition,BootManager::Result::Error);

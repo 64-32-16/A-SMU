@@ -52,8 +52,7 @@ public:
 
     BufferClass();
 
-    // A new sweep replaces points while retaining elapsed time; explicit CLEAR resets both.
-    void Reset(bool preserveTimeOrigin=false);
+    void Reset();
     void AddSample(uint32_t timeMs, float voltage, float current);
     void AddSample(const BufferSample& sample);
 
@@ -100,7 +99,6 @@ private:
     uint16_t _count;
     uint64_t _totalSamples=0;
     uint32_t _startTimeMs=0;
-    bool _hasTimeOrigin=false;
     uint32_t _resetGeneration=0;
 };
 

@@ -3,7 +3,8 @@
 ## Sweep-Rueckkehr und Graph - 05.12.2026
 
 OUTPUT ON nach einem Sweep fuehrt zentral ueber SystemClass den aktiven
-Messpuffer und seine Zeitachse fort. CLEAR BUFFER setzt den Zeitursprung zurueck. Der Sweep bleibt separat im RAM erhalten, bis CLEAR,
+Messpuffer und seine Zeitachse fort. Jeder neue Sweep startet mit CLEAR BUFFER
+und beginnt wieder bei t=0. Der Sweep bleibt separat im RAM erhalten, bis CLEAR,
 Reset oder ein neuer Sweep ihn ersetzt. HOME, Graph und SCPI verwenden denselben
 Geraetezustand; BootManager-Sperren gelten auch fuer diesen Uebergang.
 Details: [Sweep.md](Sweep.md), [SCPI.md](SCPI.md), [system.md](system.md).

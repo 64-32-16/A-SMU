@@ -338,9 +338,10 @@ Beim ersten Start nach dem Upload wird ein gespeichertes Stromlimit von
   Bereiche und Compliance, mit definierter Einschwingphase. Kein neuer Sweep.
   Der wartende SWEEP-Triggermodus wechselt zu AUTO. Der Sweep wird zentral
   archiviert; neue Live-Messwerte werden an den aktiven Messpuffer angehaengt.
-  Zeitursprung und vergangene OFF-Zeit bleiben erhalten. Nur CLEAR BUFFER
-  bzw. System-Reset setzt den Ursprung zurueck; ein neuer Sweep ersetzt seine
-  Messpunkte unter Beibehaltung der Zeitbasis.
+  Zeitursprung und vergangene OFF-Zeit bleiben erhalten. CLEAR BUFFER
+  bzw. System-Reset setzt den Ursprung zurueck. Jeder erfolgreiche Sweep-Start
+  ruft ebenfalls CLEAR BUFFER auf: Messpunkte und Archiv werden geloescht,
+  der erste neue Sweep-Punkt beginnt bei t=0.
   Wiederholtes `OUTP ON` im Live-Betrieb leert den Puffer nicht erneut.
   `OUTP?` meldet den angeforderten ON/OFF-Zustand; READ-Status zeigt die
   Messgueltigkeit und das Einschwingen.

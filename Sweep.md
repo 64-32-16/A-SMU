@@ -22,8 +22,9 @@ erhalten. Gueltige OFF-Messwerte aktualisieren HOME weiter, ohne den Sweep zu
 veraendern. Ein erfolgreiches **OUTPUT ON** verwendet die aktuellen manuellen
 Sollwerte, Bereiche und Compliance. Aus dem wartenden SWEEP-Modus wird AUTO;
 der Graph fuehrt seine bisherige Zeitachse und Aufzeichnung fort.
-Ein erneuter Sweep-Start ersetzt die Messpunkte und das alte Archiv, behaelt
-aber den Zeitursprung bei. Nur CLEAR BUFFER bzw. System-Reset beginnt bei t=0.
+Jeder erfolgreiche Sweep-Start ruft CLEAR BUFFER auf: Messpunkte und altes
+Archiv werden geloescht, der erste neue Sweep-Punkt beginnt bei t=0.
+Auch ausdrueckliches CLEAR BUFFER und System-Reset setzen den Zeitursprung zurueck.
 
 ## Live-Zeitreihe und gespeicherter Sweep
 

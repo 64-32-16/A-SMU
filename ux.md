@@ -676,9 +676,10 @@ HOME-Messwerte werden aus den aktuellen OFF-Messungen aktualisiert.
 Erfolgreiches OUTPUT ON archiviert den Sweep in SystemClass und haengt neue
 Live-Messungen an den aktiven Puffer an. Zeitursprung, vergangene OFF-Zeit und
 manueller Zoom bleiben erhalten, auch bei vorher versteckten Ansichten. Graph
-und Pufferstatistik verwenden den fortgefuehrten Ring. Ein neuer Sweep ersetzt
-dessen Messpunkte unter Beibehaltung des Zeitursprungs. Erst CLEAR BUFFER
-oder System-Reset setzt t=0 auf die erste nachfolgende gueltige Messung.
+und Pufferstatistik verwenden den fortgefuehrten Ring. Jeder erfolgreiche
+Sweep-Start fuehrt CLEAR BUFFER aus und setzt t=0 auf den ersten neuen
+Sweep-Punkt. Auch explizites CLEAR BUFFER oder System-Reset setzt die Zeitbasis
+auf die erste nachfolgende gueltige Messung zurueck.
 
 Ein vorhandenes Archiv haelt die Live-Darstellung nicht im Sweep-Modus fest.
 Die bestehende Auswahl jedes zweiten Live-Messwerts gilt wieder; aktive Sweeps

@@ -6,8 +6,9 @@ Nutzerkorrektur: OUTPUT ON nach Sweep-Ende oder Abort fuehrt die Zeitachse
 und den aktiven Messring fort. SystemClass archiviert die Sweep-Punkte einmal
 und gibt die Live-Aufzeichnung frei, ohne den Ring oder seinen Zeitursprung
 zurueckzusetzen. Die OFF-Zeit bleibt als verstrichene Zeit sichtbar. Ein erneuter
-Sweep ersetzt die Messpunkte und das Archiv, behaelt aber den Zeitursprung bei.
-Nur ausdrueckliches CLEAR BUFFER bzw. System-Reset setzt diesen zurueck; die
+Sweep ruft ClearMeasurementBuffer auf und loescht damit Messpunkte, Archiv
+und Zeitursprung. Ebenso setzen ausdrueckliches CLEAR BUFFER und System-Reset
+den Zeitursprung zurueck; die
 erste folgende gueltige Messung definiert dann t=0. Ein Ringumlauf aendert den
 Ursprung nicht. Die vorhandenen monotonen Millisekunden genuegen; die RTC wird
 hier nicht verwendet. Datums-/Uhrzeitanzeige ist eine separate Funktion.

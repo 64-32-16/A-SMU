@@ -49,7 +49,7 @@ wechselt dabei zu AUTO. Die Wahl von AUTO allein aktualisiert zwar Live-Werte,
 loest diesen Archiv-/Pufferwechsel aber noch nicht aus. Wiederholtes ON im
 Live-Betrieb setzt die Zeitbasis nicht zurueck. Boot-Start oder BOOT ERROR
 verhindern den gesamten ON-Uebergang; Daten und Zeitbasis bleiben erhalten.
-Nur CLEAR BUFFER bzw. System-Reset setzt den Zeitursprung zurueck; ein neuer
-Sweep ersetzt seine Messpunkte, behaelt aber die Zeitbasis. Die monotone
+CLEAR BUFFER und System-Reset setzen den Zeitursprung zurueck. Jeder
+erfolgreiche Sweep-Start ruft ebenfalls CLEAR BUFFER auf und beginnt bei t=0. Die monotone
 Messzeit genuegt dafuer, eine RTC-Uhrzeit wird nicht benoetigt.
 Details zu Archiv, CLEAR und Graph-Verhalten stehen in [Sweep.md](Sweep.md).
