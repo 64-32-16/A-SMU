@@ -1,6 +1,6 @@
 # Triggersteuerung
 
-Stand: 28.11.2026.
+Stand: 05.12.2026.
 
 ## Bedienung
 
@@ -18,7 +18,7 @@ Die Konfiguration befindet sich unter MENU > MEASURE > Trigger. AUTO zeigt nur d
 
 ## Architektur und Erweiterung
 
-SystemClass besitzt die TriggerSettings. SetTriggerMode, SetTriggerIntervalUs, StartTrigger, StopTrigger und TriggerMeasurement sind die gemeinsamen Einstiegspunkte fuer GUI und spaeter SCPI/Sweep; ihre bool-Rueckgaben melden die Annahme einer Einstellung/Anforderung, nicht den Abschluss einer Hardwaremessung. StartTrigger startet ausschliesslich TIMER. StopTrigger stoppt TIMER beziehungsweise verwirft offene manuelle Anforderungen; MANUAL bleibt fuer neue Impulse bereit. SCPI ist noch nicht implementiert. Sweep nutzt den eigenen Ablaufcontroller im gemeinsamen Erfassungsworker.
+SystemClass besitzt die TriggerSettings. SetTriggerMode, SetTriggerIntervalUs, StartTrigger, StopTrigger und TriggerMeasurement sind die gemeinsamen Einstiegspunkte fuer GUI und SCPI; ihre bool-Rueckgaben melden die Annahme einer Einstellung/Anforderung, nicht den Abschluss einer Hardwaremessung. StartTrigger startet ausschliesslich TIMER. StopTrigger stoppt TIMER beziehungsweise verwirft offene manuelle Anforderungen; MANUAL bleibt fuer neue Impulse bereit. SCPI verwendet dieselben SystemClass-Einstiegspunkte; siehe [SCPI.md](SCPI.md). Sweep nutzt den eigenen Ablaufcontroller im gemeinsamen Erfassungsworker.
 
 TriggerController ist eine backend- und GUI-unabhaengige Zeitplanung. Er wird im bestehenden AcquisitionCore auf Core 1 ausgefuehrt; der vorhandene synchrone Fallback verwendet dieselbe Klasse. Es entsteht kein zweiter Erfassungsworker. Die Simulation liefert weiter Hardware::Measurement, die vorhandene 256-Sample-FIFO transportiert die Werte, ausschliesslich SystemClass publiziert auf Core 0 in die bestehende Historie.
 
@@ -26,7 +26,7 @@ Die Mailbox uebertraegt einen kumulativen Zaehler manueller Anforderungen. Nur d
 
 TIMER/AUTO behalten ihren Zeitraster bei. Verspaetete Termine erzeugen einen echten Messwert und zaehlen ausgelassene Termine, keine erfundenen Nachholwerte. Ein faelliges Ereignis bleibt bis zur erfolgreichen Backend-Read-Rueckgabe offen. Bei realen ADCs bedeutet sofortiger Start daher keine Messung ohne Wandlungszeit. Der spaetere Hardwaretreiber muss die Wandlung passend starten und ein vollstaendiges Paar quittieren; Sweep-Schritte brauchen zusaetzlich explizite Abschlussquittungen.
 
-Die vorhandene FIFO-Ueberlaufregel (aeltesten Wert verwerfen und Verlust zaehlen) und das Verwerfen veralteter Werte bei Hardware-Konfigurationswechseln bleiben bestehen. Eine angenommene Ausloesung garantiert daher keine verlustfreie Aufzeichnung bei Ueberlauf oder gleichzeitigem Konfigurationswechsel. Buffer Clear leert Historie und FIFO, aendert aber nicht den Triggerzustand. Fuer einen definierten Neubeginn zuerst Stop ausfuehren.
+Die vorhandene FIFO-Ueberlaufregel (aeltesten Wert verwerfen und Verlust zaehlen) und das Verwerfen veralteter Werte bei Hardware-Konfigurationswechseln bleiben bestehen. Eine angenommene Ausloesung garantiert daher keine verlustfreie Aufzeichnung bei Ueberlauf oder gleichzeitigem Konfigurationswechsel. Buffer Clear leert aktiven Messring, Sweep-Archiv und FIFO; ein laufender Sweep wird zuvor abgebrochen. AUTO/MANUAL/TIMER werden dabei nicht umgeschaltet. Fuer einen definierten Neubeginn zuerst Stop ausfuehren.
 
 ## Pruefung
 
@@ -39,3 +39,17 @@ Build-Ergebnis der urspruenglichen Trigger-Erweiterung am 28.11.2026: Pico erfol
 ## SWEEP als vierter Modus
 
 Die Modusauswahl bietet AUTO, MANUAL, TIMER und SWEEP. SWEEP allein startet keine Messung (IDLE). Der Button Sweep settings oeffnet die vorhandene Source-Sweep-Seite. Start dort aktiviert immer SWEEP und beginnt den Lauf (RUN). Nach Abschluss oder Abort bleibt SWEEP ausgewaehlt (IDLE), Ausgang aus und Verlauf erhalten. Die Wahl eines anderen Modus beendet einen laufenden Sweep; AUTO nimmt die kontinuierliche Erfassung auf, MANUAL wartet und TIMER wartet auf Start. Der Ausgang bleibt nach dem Abbruch aus. Der normale TriggerController erzeugt im Modus SWEEP keine Messungen; der SweepController nutzt weiterhin denselben Erfassungsweg.
+
+
+## OUTPUT ON nach Sweep - 05.12.2026
+
+Ein erfolgreicher SetOutputOn(true)-Aufruf nach Abschluss oder Abort archiviert
+zentral den Sweep und setzt die Aufzeichnung im bestehenden Live-Ring fort. Ein wartender SWEEP-Modus
+wechselt dabei zu AUTO. Die Wahl von AUTO allein aktualisiert zwar Live-Werte,
+loest diesen Archiv-/Pufferwechsel aber noch nicht aus. Wiederholtes ON im
+Live-Betrieb setzt die Zeitbasis nicht zurueck. Boot-Start oder BOOT ERROR
+verhindern den gesamten ON-Uebergang; Daten und Zeitbasis bleiben erhalten.
+Nur CLEAR BUFFER bzw. System-Reset setzt den Zeitursprung zurueck; ein neuer
+Sweep ersetzt seine Messpunkte, behaelt aber die Zeitbasis. Die monotone
+Messzeit genuegt dafuer, eine RTC-Uhrzeit wird nicht benoetigt.
+Details zu Archiv, CLEAR und Graph-Verhalten stehen in [Sweep.md](Sweep.md).

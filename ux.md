@@ -667,3 +667,23 @@ Zeitkurven haben eine feste Zuordnung unabhaengig von der beim ersten Oeffnen ge
 - Nonpositive values on a log axis and invalid readings are omitted with a count in Graph > SCALE. Invalid positions break lines, including invalid samples skipped by display decimation; acquisition order is retained.
 - Source setpoint history and multiple comparison buffers are outside this first version. Statistics describe the retained measured current, including readings omitted only by logarithmic display.
 - Validation: graph host tests cover independent navigation/style/viewports, per-axis log conversion, invalid-point gaps, positive ordered bounds, one-shot/continuous autoscale, constant data, zoom limits, and the U/I menu route. The physical display still requires a visual/touch check.
+
+
+## Graph nach Sweep und OUTPUT ON - 05.12.2026
+
+Nach Sweep-Ende oder Abort zeigt der aktive Graph weiterhin die Sweep-Punkte;
+HOME-Messwerte werden aus den aktuellen OFF-Messungen aktualisiert.
+Erfolgreiches OUTPUT ON archiviert den Sweep in SystemClass und haengt neue
+Live-Messungen an den aktiven Puffer an. Zeitursprung, vergangene OFF-Zeit und
+manueller Zoom bleiben erhalten, auch bei vorher versteckten Ansichten. Graph
+und Pufferstatistik verwenden den fortgefuehrten Ring. Ein neuer Sweep ersetzt
+dessen Messpunkte unter Beibehaltung des Zeitursprungs. Erst CLEAR BUFFER
+oder System-Reset setzt t=0 auf die erste nachfolgende gueltige Messung.
+
+Ein vorhandenes Archiv haelt die Live-Darstellung nicht im Sweep-Modus fest.
+Die bestehende Auswahl jedes zweiten Live-Messwerts gilt wieder; aktive Sweeps
+und MANUAL zeigen weiterhin jeden Messpunkt. DATA waehlt weiterhin nur den aktiven
+Messpuffer, keine Archivansicht. CLEAR leert auch das zentrale Sweep-Archiv.
+Ein durch Boot-Start/ERROR abgewiesenes OUTPUT ON veraendert die Ansicht nicht.
+Ausgangszustand, Sollwerte und Bereiche werden ausschliesslich aus SystemClass
+gelesen; GraphState behaelt nur Darstellungs- und Interaktionszustand.

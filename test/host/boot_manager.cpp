@@ -70,10 +70,13 @@ int main() {
     assert(swept.IsSweepRunning());
     swept.ReportBootCheck(C::Acquisition,R::Error);
     const auto count=swept.Buffer.GetTotalSamples();
+    const auto generation=swept.Buffer.GetResetGeneration();
     assert(!swept.IsSweepRunning() && !swept.GetOutputOn());
     for(unsigned n=0;n<30;++n) {swept.SetOutputOn(true);swept.Execute();FakePicoTime::Now()+=1000;worker.RunOnce();swept.Execute();}
     assert(!swept.GetOutputOn() && !(swept.GetMeasurement().Flags&Hardware::OutputOn));
     assert(swept.Buffer.GetTotalSamples()==count && !swept.StartSweep());
+    assert(swept.IsSweepBufferActive() && swept.Buffer.GetResetGeneration()==generation);
+    assert(swept.GetSweepHistory().Count()==count);
     SystemClass ok;Ready(ok);assert(ok.GetBootManager().GetState()==S::Ready);
     ok.SetSimulationEnabled(true);ok.SetOutputOn(true);assert(ok.GetOutputOn());
     puts("PASS: boot progress/render bounds, WARNING versus ERROR, startup OFF, SCPI rejection, latched error across reset/backend changes, worker sweep abort/history and OFF interlock.");

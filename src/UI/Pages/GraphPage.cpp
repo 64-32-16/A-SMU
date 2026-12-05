@@ -396,7 +396,7 @@ void GraphPage::DrawGraph()
 #endif
     const GraphPlot::Layout area{plotX,plotY,PlotWidth(),PlotHeight(),4,14,_state.iv?Theme::MeasurementVoltage:Theme::ToolbarText,_state.iv,false,_state.iv?-1:AdditionalQuantity(),796};
     const bool any=GraphPlot::Draw(_state,_samples,_system->Buffer,(_state.iv?_system->GetGraphSettings().ivStyle:_system->GetGraphSettings().style),area,colors,
-        _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->HasSweepHistory());
+        _system->GetTriggerSettings().mode==TriggerMode::Manual || _system->IsSweepBufferActive());
     if(!any) Text(360,204,_count?"No visible valid curve":"Buffer empty",0xAAAAAA,26);
     if(_state.cursorMode!=GraphState::Off)
     {

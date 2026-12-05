@@ -186,7 +186,8 @@ sendet, Ctrl+J für LF verwenden. Einfügen per Rechtsklick oder Shift+Einfg.
 ## Architektur und Verdrahtung
 
 Core 0 besitzt USB, Ethernet, Display, SPI1 und SystemClass. Core 1 behält
-Erfassung und Sweep-Timing. Keine zweite Erfassung oder Messhistorie.
+Erfassung und Sweep-Timing. Es gibt einen aktiven Messring; das unabhaengige,
+begrenzte Sweep-Archiv gehoert ebenfalls SystemClass auf Core 0. Keine zweite Erfassung.
 
 W5500: SPI1 SCK GP14, MOSI GP15, MISO GP12; CS GP22. Display-CS ist GP17.
 INT ist an GP8 verdrahtet, der aktuelle Treiber verwendet jedoch Polling
@@ -328,21 +329,33 @@ Beim ersten Start nach dem Upload wird ein gespeichertes Stromlimit von
 0,1 A bei manuellem ±1-mA-Bereich auf 0 A normalisiert.
 
 
-## Ausgangsmodi und Sweep-Rueckkehr - 04.12.2026
+## Ausgangsmodi und Sweep-Rueckkehr - 05.12.2026
 
 - `OUTP:OFF:MODE?` meldet `ZERO`, `Z_HIGH` oder `RELAY_OFF`.
 - `OUTP:OFF:MODE ZERO|Z_HIGH|RELAY_OFF` setzt den unabhaengigen OFF-Modus.
   Waehrend eines laufenden Sweeps ist die Aenderung gesperrt.
 - `OUTP ON` nach einem Sweep aktiviert die gespeicherten manuellen Sollwerte,
   Bereiche und Compliance, mit definierter Einschwingphase. Kein neuer Sweep.
+  Der wartende SWEEP-Triggermodus wechselt zu AUTO. Der Sweep wird zentral
+  archiviert; neue Live-Messwerte werden an den aktiven Messpuffer angehaengt.
+  Zeitursprung und vergangene OFF-Zeit bleiben erhalten. Nur CLEAR BUFFER
+  bzw. System-Reset setzt den Ursprung zurueck; ein neuer Sweep ersetzt seine
+  Messpunkte unter Beibehaltung der Zeitbasis.
+  Wiederholtes `OUTP ON` im Live-Betrieb leert den Puffer nicht erneut.
   `OUTP?` meldet den angeforderten ON/OFF-Zustand; READ-Status zeigt die
   Messgueltigkeit und das Einschwingen.
 - Alle OFF-Modi liefern weiterhin Spannungs- und Strommesswerte. Z_HIGH
   misst die Spannung am Ausgang und den Strom der hochohmigen Endstufe.
   RELAY_OFF schaltet auf interne Sense-Messung: interne Restspannung und
   Ausgangsstrom (im idealen Modell 0 A). OFF allein erzeugt niemals NAN.
-- GUI, READ und MEAS verwenden die Live-Messung. Sweep-Diagramme und Statistiken
-  verwenden die unveraenderte Historie bis CLEAR oder erneutem Sweep-Start.
+- HOME-Messwerte, READ und MEAS verwenden die Live-Messung. Graph und
+  Pufferstatistik zeigen bis OUTPUT ON den Sweep, danach den mit Live-Messungen
+  fortgefuehrten Puffer.
+  Das Sweep-Archiv bleibt bis CLEAR, Reset oder erneutem Sweep-Start erhalten;
+  ein eigener SCPI-Archivabruf ist nicht implementiert.
+- Boot-Start und BOOT ERROR sperren `OUTP ON` mit `-221` (Settings conflict).
+  Ein abgewiesenes ON veraendert weder Historie noch Zeitbasis. Boot-Fehler
+  schalten zentral ab; WARNING erlaubt ON nach abgeschlossenem Boot.
 - `SIM:EXT:CURR <Ampere>` / `SIM:EXT:CURR?` konfigurieren einen idealen externen
   Einspeisestrom parallel zur Simulationslast (positiv in den Ausgang).
   Default 0, maximal +/- groesster physischer Strombereich (aktuell 1 A).

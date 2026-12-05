@@ -2,6 +2,22 @@
 
 Stand: 04.12.2026
 
+## Live-Ring und Sweep-Archiv - 05.12.2026
+
+SystemClass besitzt einen aktiven Messring und ein separates Sweep-Archiv,
+beide begrenzt auf BufferClass::Capacity (1024 U/I-Paare, je 16 KiB).
+Erfolgreiches OUTPUT ON nach einem Sweep archiviert dessen Punkte und setzt
+die Aufzeichnung im Live-Ring mit bisherigem Zeitursprung fort. Beide liegen auf Core 0; Core 1 schreibt nur in die FIFO.
+Das Archiv bleibt bis CLEAR, Reset oder neuem Sweep erhalten. GUI-Ansichten
+besitzen keine eigenen Messdaten- oder Geraetezustandskopien.
+
+Pico-2-Build vom 05.12.2026, ASMU_UI_TIMING=1: RAM 153996 -> 170388 Byte
+(+16392; 32,5 % von 524288), Flash 245516 -> 245908 Byte (+392).
+Gegenueber dem vorherigen Stand mit Zeitachsen-Neustart: +8 Byte RAM und
++32 Byte Flash fuer den unabhaengig vom Samplezaehler erhaltenen Zeitursprung.
+Firmware-Stacks unveraendert. Host-Tests und Build erfolgreich; noch nicht
+auf das Geraet geflasht. Ablauf: [Sweep.md](Sweep.md).
+
 ## Aktueller Aufbau und Entwicklungsweg
 
 Zuerst wird die gesamte GUI auf dem Raspberry Pi Pico 2 mit echtem Display und Touch fertiggestellt. Die SMU-Elektronik wird durch einen Hardware-Simulationslayer ersetzt. Danach folgt die Anbindung der realen SMU-Hardware.

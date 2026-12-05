@@ -1,5 +1,40 @@
 # A-SMU System Rules
 
+## Fortlaufende Zeitachse nach Sweep - 05.12.2026
+
+Nutzerkorrektur: OUTPUT ON nach Sweep-Ende oder Abort fuehrt die Zeitachse
+und den aktiven Messring fort. SystemClass archiviert die Sweep-Punkte einmal
+und gibt die Live-Aufzeichnung frei, ohne den Ring oder seinen Zeitursprung
+zurueckzusetzen. Die OFF-Zeit bleibt als verstrichene Zeit sichtbar. Ein erneuter
+Sweep ersetzt die Messpunkte und das Archiv, behaelt aber den Zeitursprung bei.
+Nur ausdrueckliches CLEAR BUFFER bzw. System-Reset setzt diesen zurueck; die
+erste folgende gueltige Messung definiert dann t=0. Ein Ringumlauf aendert den
+Ursprung nicht. Die vorhandenen monotonen Millisekunden genuegen; die RTC wird
+hier nicht verwendet. Datums-/Uhrzeitanzeige ist eine separate Funktion.
+
+GUI, SCPI und Simulationsaktivierung verwenden denselben SetOutputOn-Uebergang.
+HOME und Graph halten keine eigenen Kopien von Ausgang, Sollwerten oder Bereichen.
+ReportBootCheck schaltet weiterhin ueber diesen zentralen Pfad ab. Ein durch
+Boot-Start/ERROR abgewiesenes ON veraendert weder Historie noch Zeitbasis.
+
+GetSweepHistory liefert eine nicht besitzende Sicht auf den aktiven oder
+archivierten Sweep. Das auf BufferClass::Capacity begrenzte zentrale Archiv
+bleibt bis CLEAR, Reset oder einem neuen Sweep erhalten, auch wenn der Live-Ring
+mehrfach umlaeuft. Es gibt keinen zweiten Live-Ring und keine Messdatenkopien
+in den Ansichten. Das Archiv ist die Ausnahme zur frueheren Ein-Puffer-Regel.
+Eine GUI-Archivwahl oder eigene SCPI-Archivabfrage ist nicht implementiert.
+
+Beim ON-Uebergang bleiben manuelle Graph-Ansichten erhalten. Worker-Clear
+verwirft alte FIFO-/in-flight-Messungen, ohne die Historie zu loeschen.
+IsSweepBufferActive unterscheidet den aktiven Sweep von einem lediglich
+vorhandenen Archiv. Der Graph zeichnet nach ON wieder die normale Live-Auswahl.
+
+Host-Regressionen pruefen SCPI/Worker, alle OFF-Modi, Ringumlauf, fortlaufende
+Zeitachsen, manuelle Ansichten, CLEAR, Boot-Sperre und Sweep. Der grosse
+Graph-Host-Test nutzt wegen vieler lokaler SystemClass-Instanzen 2 MiB
+Windows-Teststack; die Firmware-Stacks bleiben unveraendert. Das Archiv
+benoetigt 16 KiB in der globalen SystemClass, nicht auf einem Core-Stack.
+
 ## BootManager und Startbildschirm - 04.12.2026
 
 Der Startbildschirm wird als native EVE-Vektorgrafik mit Text, Flaechen,
@@ -136,11 +171,12 @@ von vor dem Sweep wiederhergestellt, ohne den Ausgang erneut zu aktivieren.
 
 Sweep-Ende/Abort schaltet im konfigurierten OFF-Modus ab. Manuelle Sollwerte,
 Bereiche und Compliance bleiben erhalten und sind danach wieder editierbar.
-Die eine Sweep-Historie bleibt inklusive Diagrammen und Statistiken bis CLEAR
-oder einem neuen Sweep erhalten, auch nach erneutem OUTPUT ON. Live-Werte
-laufen weiter, werden aber nicht an den abgeschlossenen Sweep angehaengt.
-OUTPUT ON verwendet die aktuell editierten Werte, verlaesst den wartenden
-SWEEP-Triggermodus zugunsten AUTO und startet keinen Sweep. Schnelles OFF/ON
+Bis OUTPUT ON bleibt der Sweep im aktiven Puffer fuer Diagramme und Statistik.
+Live-Werte laufen weiter, werden aber nicht an den abgeschlossenen Sweep
+angehaengt. Erfolgreiches OUTPUT ON archiviert den Sweep und setzt die Aufzeichnung im
+aktiven Puffer mit unveraenderter Zeitbasis fort. Das Archiv bleibt bis CLEAR, Reset oder
+einem neuen Sweep erhalten. OUTPUT ON verwendet die aktuell editierten Werte,
+verlaesst den wartenden SWEEP-Triggermodus zugunsten AUTO und startet keinen Sweep. Schnelles OFF/ON
 wird sofort an die bestehende, OFF-latchende Worker-Mailbox uebergeben.
 
 EEPROM-Format V4 erhaelt bisherige Settings; der vormals funktionslose Modus
@@ -846,7 +882,7 @@ Die fruehere Formulierung von gleichzeitig gemessenem U/I gilt nur fuer das Simu
 ### Unabhaengige Erfassung und GUI - 24.11.2026
 Ersetzt die reine Main-Loop-Erfassung im Pico-Simulationsbetrieb: SimulationAcquisition besitzt einen Mbed-Thread mit Prioritaet AboveNormal und statischem 4096-Byte-Stack. Ein Ticker weckt ihn im NPLC-Paartakt. Der Interrupt setzt ausschliesslich ein Event; Modellberechnung erfolgt im Thread. Wiederholte unveraenderte Konfigurationen starten den Takt nicht neu. Verpasste Termine erzeugen keine erfundenen Nachholwerte.
 
-SystemClass bleibt Domain-Eigentuemer. Der Worker erhaelt nur Request-/Simulations-Konfigurationsnachrichten und liefert vollstaendige Measurements. Ein Mutex schuetzt Konfigurationswechsel, Berechnung, FIFO und Diagnose. Der Worker beruehrt weder SystemClass, BufferViews, GUI noch SPI. Die einzige Historie bleibt SystemClass.Buffer; nur die Hauptschleife uebernimmt neue Samples vor dem Zeichnen. Damit bleiben alle direkt referenzierten Ansichten waehrend eines Frames stabil.
+SystemClass bleibt Domain-Eigentuemer. Der Worker erhaelt nur Request-/Simulations-Konfigurationsnachrichten und liefert vollstaendige Measurements. Ein Mutex schuetzt Konfigurationswechsel, Berechnung, FIFO und Diagnose. Der Worker beruehrt weder SystemClass, BufferViews, GUI noch SPI. Der einzige aktive Messring bleibt SystemClass.Buffer; das begrenzte Sweep-Archiv liegt ebenfalls in SystemClass auf Core 0; nur die Hauptschleife uebernimmt neue Samples vor dem Zeichnen. Damit bleiben alle direkt referenzierten Ansichten waehrend eines Frames stabil.
 
 AcquisitionCore::Capacity definiert eine feste Transport-FIFO mit 256 noch nicht uebernommenen Samples (4096 Byte), keine Kopie des Messverlaufs. Bei 2500 Paaren/s ueberbrueckt sie 102,4 ms ohne Abnahme. Voll: aeltestes ausstehendes Sample verwerfen, neuesten Wert behalten, queueOverruns erhoehen. Verpasste Erfassungstermine werden als missedDeadlines gezaehlt. GetAcquisitionStats liefert beide Zaehler; GetHardwareStatusText zeigt ACQ OVERRUN. ClearMeasurementBuffer leert auch ausstehende Daten und Diagnose. OFF/Backend- oder Konfigurationswechsel verwerfen alte ausstehende Daten, damit kein alter Zustand nachtraeglich erscheint. Bereits gespeicherte Historie bleibt erhalten.
 
@@ -895,7 +931,7 @@ Ein RP2040/Pico, zwei Cores. Diese Festlegung ersetzt den vorangegangenen tempor
 - **Core 0:** EVE/GDClass vollstÃ¤ndig, Display/Touch/MenÃ¼s, USB, Beeper und spÃ¤ter W5500. SystemClass bleibt die einzige GUI-Schnittstelle fÃ¼r Domain-Werte und EigentÃ¼mer der Messhistorie. VerÃ¶ffentlichung neuer Messwerte, Statistik, Graphaufbereitung und Zeichnen bleiben synchron auf Core 0.
 - **Core 1:** aktuell Simulation; spÃ¤ter reale ADC/DAC-Erfassung, Sweep-Timing und Hardware-Bereichsumschaltung. Keine EVE-/GUI-/USB-Aufrufe, keine direkte Ã„nderung an SystemClass oder der Historie.
 - **SPI1 ausschlieÃŸlich Core 0:** EVE/W5500, SCK GP14, MOSI GP15, MISO GP12. **SPI0 ausschlieÃŸlich Core 1:** ADC/DAC Ã¼ber Isolator, SCK GP18, MOSI GP19, MISO GP16, DAC-CS GP10, ADC-CS GP11. **IÂ²C0 ausschlieÃŸlich Core 1:** SDA GP4, SCL GP5, MCP23017. Der aktuelle Simulator aktiviert diese kÃ¼nftigen SMU-Schnittstellen nicht. Teilnehmer eines Busses brauchen weiterhin nacheinander abgeschlossene Transaktionen mit passenden SPI-Einstellungen/CS; kein Buszugriff vom jeweils anderen Core.
-- Eine einzige **256 Ã— 16 Byte = 4 KiB Messwert-FIFO** transportiert Samples Core 1 â†’ Core 0. Die 1024-Punkte-Historie bleibt auf Core 0; keine zweite vollstÃ¤ndige Historie. Bei voller FIFO Ã¤ltesten Eintrag verwerfen, neuesten aufnehmen und Verlust zÃ¤hlen. Das ist keine Garantie lÃ¼ckenloser Sweep-Aufzeichnung. Bei Sweeps pausiert die Erfassung dagegen bei voller FIFO und verliert keine Punkte.
+- Eine einzige **256 Ã— 16 Byte = 4 KiB Messwert-FIFO** transportiert Samples Core 1 â†’ Core 0. Die 1024-Punkte-Historie bleibt auf Core 0; kein zweiter Live-Ring. Das seit 05.12.2026 separate Sweep-Archiv bleibt ebenfalls auf Core 0. Bei voller FIFO Ã¤ltesten Eintrag verwerfen, neuesten aufnehmen und Verlust zÃ¤hlen. Das ist keine Garantie lÃ¼ckenloser Sweep-Aufzeichnung. Bei Sweeps pausiert die Erfassung dagegen bei voller FIFO und verliert keine Punkte.
 - Pico-SDK-Mutex (hardwaregestÃ¼tzt) schÃ¼tzt kurze FIFO-/Steuerzugriffe. Simulation und spÃ¤ter Hardware-I/O laufen auÃŸerhalb der Sperre; kein Zeichnen, Warten auf Messung oder USB unter der Sperre. Die lokale Interruptsperre des Beepers ist dafÃ¼r kein Ersatz.
 - Einstellungen gehen als vollstÃ¤ndiger aktueller Datensatz in einer kleinen separaten Mailbox an Core 1. Noch nicht angewendete Sollwerte dÃ¼rfen durch neuere ersetzt werden. OFF ist zusÃ¤tzlich verriegelt, bis Core 1 es Ã¼bernommen hat; OFFâ†’ON zwischen zwei Worker-Aufrufen geht damit nicht verloren. CLEAR leert die FIFO und verwirft durch eine Revision auch bereits laufende Ergebnisse. Requested/Applied-Revision quittieren die Ãœbernahme, nicht einen kÃ¼nftig physisch abgeschlossenen Hardwarevorgang.
 - Simulierte Sweeps verwenden explizite Befehls-IDs und quittierten Fortschritt. Reale Hardwaretreiber fehlen weiterhin; siehe [Sweep.md](Sweep.md).
@@ -904,7 +940,7 @@ Ein RP2040/Pico, zwei Cores. Diese Festlegung ersetzt den vorangegangenen tempor
 
 ## Triggersteuerung – 28.11.2026
 
-SystemClass besitzt die Triggerkonfiguration und die gemeinsamen Befehle. TriggerController steuert die vorhandene Erfassung auf Core 1 und den synchronen Fallback; FIFO und alleinige Historie bleiben erhalten. Architektur, Bedienung und Erweiterung fuer reale Hardware/SCPI/Sweep stehen in [Trigger.md](Trigger.md).
+SystemClass besitzt die Triggerkonfiguration und die gemeinsamen Befehle. TriggerController steuert die vorhandene Erfassung auf Core 1 und den synchronen Fallback; FIFO und aktiver Messring bleiben erhalten; das separate Sweep-Archiv wird ausschliesslich auf Core 0 verwaltet. Architektur, Bedienung und Erweiterung fuer reale Hardware/SCPI/Sweep stehen in [Trigger.md](Trigger.md).
 
 
 ### Graphdarstellung bei manuellen Triggern – 28.11.2026

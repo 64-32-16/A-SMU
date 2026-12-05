@@ -1,6 +1,6 @@
 # Linearer Sweep
 
-Stand: 28.11.2026. Erste Implementierung mit dem Simulationsbackend.
+Stand: 05.12.2026. Implementierung mit dem Simulationsbackend.
 
 ## Bedienung
 
@@ -18,9 +18,33 @@ folgt die Messdauer des vorhandenen NPLC-Profils für ein U/I-Messpaar.
 
 Bei Compliance wird weitergemessen. Bei einem gemeldeten Backendfehler endet der
 Lauf. Abschluss und Abbruch schalten den Ausgang aus; die erfassten Punkte bleiben
-erhalten. Die normale Erfassung startet nicht selbsttätig wieder. Dazu den
-Trigger-Modus erneut wählen beziehungsweise Timer starten oder manuell triggern.
-Ein erneuter Sweep-Start beginnt eine neue Historie.
+erhalten. Gueltige OFF-Messwerte aktualisieren HOME weiter, ohne den Sweep zu
+veraendern. Ein erfolgreiches **OUTPUT ON** verwendet die aktuellen manuellen
+Sollwerte, Bereiche und Compliance. Aus dem wartenden SWEEP-Modus wird AUTO;
+der Graph fuehrt seine bisherige Zeitachse und Aufzeichnung fort.
+Ein erneuter Sweep-Start ersetzt die Messpunkte und das alte Archiv, behaelt
+aber den Zeitursprung bei. Nur CLEAR BUFFER bzw. System-Reset beginnt bei t=0.
+
+## Live-Zeitreihe und gespeicherter Sweep
+
+Bis OUTPUT ON zeigen Graph und Pufferstatistik den abgeschlossenen oder
+abgebrochenen Sweep. Beim erfolgreichen Einschalten archiviert `SystemClass`
+die Sweep-Punkte einmal und haengt neue Live-Messungen an den aktiven Ring an.
+HOME-Graph, MENU/Graph und Pufferstatistik verwenden diesen fortgefuehrten Puffer.
+Zeitursprung, vergangene OFF-Zeit und manueller Zoom bleiben erhalten, auch bei
+zuvor versteckten Ansichten. Ein reiner Trigger-Moduswechsel archiviert den
+Sweep noch nicht.
+
+Das zentrale Archiv bleibt bis CLEAR, Reset oder einem neuen Sweep erhalten,
+auch bei mehrfacher Ueberschreibung des Live-Rings. `GetSweepHistory()` liefert
+eine lesende Sicht auf den aktiven oder archivierten Sweep. Das Archiv ist
+RAM-Datenhaltung, keine Speicherung im EEPROM. Eine Auswahl des Archivs in der
+GUI oder ein eigener SCPI-Archivabruf wurde mit dieser Aenderung nicht ergaenzt.
+
+Boot-Start und BOOT ERROR sperren OUTPUT ON und Sweep-Start. Ein abgewiesenes
+ON veraendert weder Daten noch Zeitbasis. Eine neue Boot-Fehlermeldung schaltet
+zentral ab und bricht einen laufenden Sweep unter Erhalt seiner Punkte ab.
+WARNING erlaubt OUTPUT ON nach abgeschlossenem Boot.
 
 ## Home-Status
 
@@ -37,10 +61,16 @@ RUN bleibt auch während Einschwingzeit und Timerintervallen sichtbar.
 
 `SystemClass` besitzt SweepSettings, Befehls-ID und quittierten Fortschritt.
 `Hardware::SweepController` führt den Ablauf im vorhandenen Erfassungsworker auf
-Core 1 aus. Der synchrone Fallback verwendet denselben Controller. GUI und spätere
-SCPI-Kommandos nutzen SetSweepSettings, StartSweep und AbortSweep.
+Core 1 aus. Der synchrone Fallback verwendet denselben Controller. GUI und
+SCPI-Kommandos nutzen SetSweepSettings, StartSweep, AbortSweep und SetOutputOn.
+HOME und Graph lesen den gemeinsamen aktuellen Geraetezustand; eigene Kopien
+von Ausgangszustand, Sollwerten und Bereichen sind nicht vorgesehen.
 
-Es gibt weiterhin genau eine Transport-FIFO und eine Messhistorie. Eine volle FIFO
+Es gibt genau eine Transport-FIFO, einen aktiven Messring und ein auf
+`BufferClass::Capacity` begrenztes Sweep-Archiv in SystemClass auf Core 0.
+Das Archiv benoetigt 16 KiB zusaetzlichen RAM, keinen zweiten Erfassungsworker
+und keinen weiteren Live-Ring. Beim Uebergang zur Live-Aufzeichnung verwirft Worker-Clear
+alte FIFO-Werte und veraltete laufende Ergebnisse. Eine volle FIFO
 pausiert die Sweep-Erfassung, ohne Punkte zu verwerfen; dadurch kann sich ein Lauf
 verlängern. Normale kontinuierliche Erfassung behält ihre bisherige Overflow-Regel.
 Befehls-IDs und die bestehende Revisionsprüfung verhindern veraltete Ergebnisse
@@ -56,8 +86,9 @@ Sweep-Parameter selbst sind in dieser Version noch nicht persistent.
 ## Grenzen und Prüfung
 
 Implementiert ist ein einmaliger linearer Sweep ohne externe Schritttrigger,
-Wiederholungen oder logarithmische Verteilung. Reale ADC/DAC-Treiber und SCPI sind
-noch nicht vorhanden. Der Simulator unterstützt Spannungs- und Stromquelle mit
+Wiederholungen oder logarithmische Verteilung. Reale ADC/DAC-Treiber sind
+noch nicht vorhanden; SCPI ist implementiert, siehe [SCPI.md](SCPI.md).
+Der Simulator unterstützt Spannungs- und Stromquelle mit
 Widerstand, Leerlauf, Kurzschluss und dem jeweiligen Compliance-Limit.
 
 Host-Tests prüfen Endpunkte, Strom-/Spannungsbetrieb, Compliance, absteigende
@@ -69,7 +100,7 @@ Start, End und Limit verwenden dieselbe NumberPad-Instanz wie Home, mit Vorzeich
 
 ## Modusauswahl
 
-MENU > Measure > Trigger bietet SWEEP als vierten Modus und einen direkten Link zu den Sweep-Einstellungen. Start aktiviert automatisch SWEEP. Nach Ende oder Abort bleibt dieser Modus auf IDLE. Gueltige OFF-Messwerte werden live aktualisiert, ohne die Sweep-Historie zu erweitern. OUTPUT ON wechselt aus dem wartenden SWEEP-Modus zu AUTO. Die Historie bleibt bis CLEAR oder neuem Sweep erhalten. AUTO waehlen aktiviert die kontinuierliche Live-Erfassung ebenfalls; bei einem noch laufenden Sweep wird zuvor abgebrochen und der Ausgang ausgeschaltet.
+MENU > Measure > Trigger bietet SWEEP als vierten Modus und einen direkten Link zu den Sweep-Einstellungen. Start aktiviert automatisch SWEEP. Nach Ende oder Abort bleibt dieser Modus auf IDLE. Gueltige OFF-Messwerte werden live aktualisiert, ohne die Sweep-Historie zu erweitern. OUTPUT ON wechselt aus dem wartenden SWEEP-Modus zu AUTO und setzt die Aufzeichnung mit unveraenderter Zeitbasis fort. AUTO waehlen aktiviert die kontinuierliche Live-Erfassung ebenfalls, gibt allein aber die Historienaufzeichnung nach einem Sweep noch nicht frei; bei einem noch laufenden Sweep wird zuvor abgebrochen und der Ausgang ausgeschaltet.
 
 ## Dioden-Testlast
 

@@ -219,7 +219,12 @@ public:
     const SweepSettings& GetSweepSettings() const {return _sweepSettings;}
     const SweepProgress& GetSweepProgress() const {return _sweepProgress;}
     bool IsSweepRunning() const {return _sweepProgress.state==SweepState::Running;}
-    bool HasSweepHistory() const {return _sweepHistory;}
+    bool HasSweepHistory() const {return _sweepHistory || _savedSweepCount!=0;}
+    bool IsSweepBufferActive() const {return _sweepHistory;}
+    // Borrowed immutable result, independent of the current live time series.
+    BufferView GetSweepHistory() const {
+        return _sweepHistory?Buffer.View():BufferView(_savedSweep,_savedSweepCount);
+    }
     bool SetSweepSettings(const SweepSettings& settings);
     bool StartSweep();
     void AbortSweep();
@@ -303,6 +308,8 @@ private:
     void RecalculateAutoCurrentRange();
     Hardware::Request MakeHardwareRequest() const;
     void FinishSweep();
+    void ResumeLiveHistory();
+    void ClearMeasurementHistory(bool preserveTimeOrigin);
     void InvalidateLiveMeasurement();
 
 private:
@@ -335,6 +342,9 @@ private:
     float _sweepVoltageRange=5,_sweepCurrentRange=0.1f;
     uint32_t _sweepCommandId=0,_manualCompleted=0;
     bool _acquisitionIdle=false,_sweepHistory=false;
+    // One bounded archived sweep, never a second live ring or a GUI copy.
+    BufferSample _savedSweep[BufferClass::Capacity];
+    uint16_t _savedSweepCount=0;
 
     bool _measureAutoUnit;
     bool _outputOn;

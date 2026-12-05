@@ -86,7 +86,7 @@ int main() {
         for(unsigned n=0;system.IsSweepRunning() && n<200;++n) step();
         assert(system.GetSweepProgress().state==SweepState::Complete && !system.GetOutputOn());
         assert(system.Buffer.GetCount()==5 && system.GetMeasurement().HasValidPair());const auto history=system.Buffer.GetTotalSamples();
-        const auto stats=system.Buffer.GetStatistics(BufferQuantity::Voltage);const auto last=*system.Buffer.GetLatest();
+        const auto last=*system.Buffer.GetLatest();
         for(int n=0;n<25;++n) step();
         const auto off=system.GetMeasurement();assert(off.HasValidPair());
         if(mode==OutputOffMode::Zero) {Near(off.Voltage,0);Near(off.Current,-.001f);}
@@ -106,17 +106,32 @@ int main() {
         for(int n=0;n<10;++n) step();
         assert(system.GetMeasurement().HasValidPair() && !system.GetOutputOn());
         Near(system.GetVoltageSourceValue(),4);Near(system.GetCurrentLimitValue(),.02f);
+        const auto generation=system.Buffer.GetResetGeneration();
+        const auto origin=system.Buffer.GetStartTimeMs();
         scpi.Execute("OUTP ON",reply,sizeof(reply));assert(system.GetOutputOn() && !system.IsSweepRunning());
+        assert(system.Buffer.GetCount()==history && system.Buffer.GetResetGeneration()==generation);
+        assert(system.HasSweepHistory() && !system.IsSweepBufferActive());
+        assert(system.GetTriggerSettings().mode==TriggerMode::Auto);
         assert(!system.GetMeasurement().HasValidPair());
         for(int n=0;n<30;++n) step();
         assert(system.GetMeasurement().HasValidPair());Near(system.GetVoltage(),4);Near(system.GetCurrent(),.003f);
         assert(system.GetVoltageRange()==VoltageRange::Range30V && system.GetCurrentRange()==CurrentRange::Range1A);
         assert(system.GetMeasurement().TimeMs>off.TimeMs);
-        assert(system.GetSweepProgress().state==SweepState::Complete && system.Buffer.GetTotalSamples()==history);
-        Near(system.Buffer.GetLatest()->Voltage,last.Voltage);
-        Near(system.Buffer.GetStatistics(BufferQuantity::Voltage).Average,stats.Average);
-        // Clear is explicit: resume recording only when the user releases the history.
+        assert(system.GetSweepProgress().state==SweepState::Complete && !system.Buffer.IsEmpty());
+        Near(system.Buffer.GetLatest()->Voltage,4);
+        assert(system.Buffer.GetStartTimeMs()==origin && system.Buffer.GetLatest()->TimeMs>off.TimeMs);
+        assert(system.GetSweepHistory().Count()==history);
+        Near(system.GetSweepHistory()[history-1].Voltage,last.Voltage);
+        const auto liveGeneration=system.Buffer.GetResetGeneration();
+        scpi.Execute("OUTP ON",reply,sizeof(reply));
+        assert(system.Buffer.GetResetGeneration()==liveGeneration); // repeated ON is not a new series
+        for(unsigned n=0;n<BufferClass::Capacity+30;++n) step();
+        assert(system.Buffer.GetTotalSamples()>BufferClass::Capacity);
+        assert(system.GetSweepHistory().Count()==history);
+        Near(system.GetSweepHistory()[history-1].Voltage,last.Voltage);
+        // Explicit CLEAR releases both datasets.
         system.ClearMeasurementBuffer();for(int n=0;n<5;++n) step();assert(!system.Buffer.IsEmpty());
+        assert(!system.HasSweepHistory() && system.GetSweepHistory().Count()==0);
         scpi.Execute("OUTP OFF",reply,sizeof(reply));scpi.Execute("OUTP ON",reply,sizeof(reply));
         step();assert(!system.GetMeasurement().HasValidPair()); // latched OFF cannot be coalesced away
         for(int n=0;n<30;++n) step();assert(system.GetMeasurement().HasValidPair());

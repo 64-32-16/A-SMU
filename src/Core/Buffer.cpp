@@ -13,12 +13,13 @@ BufferClass::BufferClass()
 {
 }
 
-void BufferClass::Reset()
+void BufferClass::Reset(bool preserveTimeOrigin)
 {
     _statisticsValid=0;
     for(auto& stats:_statistics) stats=BufferStatistics{};
     ++_resetGeneration;
-    _totalSamples=0;_startTimeMs=0;
+    _totalSamples=0;
+    if(!preserveTimeOrigin) {_startTimeMs=0;_hasTimeOrigin=false;}
     _head = 0;
     _count = 0;
 }
@@ -34,7 +35,7 @@ void BufferClass::AddSample(const BufferSample& sample)
     // modes also measure; reject genuine errors and transient invalid readings.
     if(!sample.HasValidPair()) return;
     _statisticsValid=0;
-    if(_totalSamples==0) _startTimeMs=sample.TimeMs;
+    if(!_hasTimeOrigin) {_startTimeMs=sample.TimeMs;_hasTimeOrigin=true;}
     ++_totalSamples;
     _samples[_head]=sample;
 

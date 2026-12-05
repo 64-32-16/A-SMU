@@ -78,6 +78,10 @@ int main() {
     assert(s.StartSweep());s.Execute();for(unsigned i=0;i<40;++i) Step(acq,s,false,500);
     s.AbortSweep();const auto kept=s.Buffer.GetCount();assert(kept>0 && !s.GetOutputOn());Status(s,"IDLE");
     for(unsigned i=0;i<10;++i) Step(acq,s);assert(s.Buffer.GetCount()==kept && s.GetSweepProgress().state==SweepState::Aborted);
+    s.SetOutputOn(true);assert(s.Buffer.GetCount()==kept && !s.IsSweepBufferActive());
+    for(unsigned i=0;i<100;++i) Step(acq,s);
+    assert(!s.Buffer.IsEmpty() && s.GetSweepHistory().Count()==kept);
+    assert(s.GetSweepProgress().state==SweepState::Aborted);
     // Pending Start then Abort before the worker receives it never produces data.
     assert(s.StartSweep());s.Execute();s.AbortSweep();for(unsigned i=0;i<10;++i) Step(acq,s);assert(s.Buffer.IsEmpty());
     // Settings validation and reset/restart use distinct command IDs.

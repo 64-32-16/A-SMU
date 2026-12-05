@@ -1714,6 +1714,47 @@ int main()
             sweepView.TouchStart(400,220);sweepView.TouchMove(440,240);sweepView.TouchEnd(440,240);
         }
     }
+    // Both time views retain elapsed time and manual zoom across sweep -> ON.
+    {
+        SystemClass s;s.SetSimulationEnabled(true);s.SetNplcProfile(0);s.SetCurrentLimitValue(.01f);
+        SweepSettings plan;plan.points=3;plan.settlingUs=0;
+        assert(s.SetSweepSettings(plan) && s.StartSweep());
+        for(unsigned t=1000;t<100000 && s.IsSweepRunning();t+=500) s.ExecuteAtTime(t/1000,t);
+        assert(!s.IsSweepRunning() && s.Buffer.GetCount()==plan.points);
+        GraphState home,graph;
+        home.Resolve(s.Buffer,s.Buffer.View());graph.Resolve(s.Buffer,s.Buffer.View());
+        assert(graph.Pan(.5,0));
+        const auto last=s.GetSweepHistory()[plan.points-1];
+        const auto origin=home.timeOrigin;
+        const auto manualStart=graph.X().start;
+        s.SetVoltageSourceValue(3);s.SetOutputOn(true);
+        assert(s.Buffer.GetCount()==plan.points);
+        for(unsigned t=200;t<240;++t) s.ExecuteAt(t);
+        home.Resolve(s.Buffer,s.Buffer.View());graph.Resolve(s.Buffer,s.Buffer.View());
+        assert(home.hasOrigin && graph.hasOrigin && home.timeOrigin==graph.timeOrigin);
+        assert(home.timeOrigin==origin && graph.X().start==manualStart && !graph.X().automatic);
+        assert(GraphState::Time(*s.Buffer.GetLatest(),origin)>.19);
+        assert(fabs(s.Buffer.GetLatest()->Voltage-3)<.001); // simulation noise
+        Near(s.GetSweepHistory()[plan.points-1].Voltage,last.Voltage);
+        // A new sweep replaces points, not elapsed time since the last CLEAR.
+        assert(s.StartSweep());
+        for(unsigned t=240000;t<280000 && s.IsSweepRunning();t+=500) s.ExecuteAtTime(t/1000,t);
+        assert(!s.IsSweepRunning() && s.Buffer.GetCount()==plan.points);
+        home.Resolve(s.Buffer,s.Buffer.View());graph.Resolve(s.Buffer,s.Buffer.View());
+        assert(home.timeOrigin==origin && graph.timeOrigin==origin);
+        assert(s.Buffer.View()[0].TimeMs>=240 && GraphState::Time(s.Buffer.View()[0],origin)>.2);
+        s.SetOutputOn(true);
+        const auto generation=s.Buffer.GetResetGeneration();
+        s.ReportBootCheck(BootManager::Component::Acquisition,BootManager::Result::Error);
+        s.SetOutputOn(true);
+        assert(!s.GetOutputOn() && s.Buffer.GetResetGeneration()==generation);
+        assert(s.GetSweepHistory().Count()==plan.points);
+        s.ClearMeasurementBuffer();
+        for(unsigned t=300;t<310;++t) s.ExecuteAt(t);
+        home.Resolve(s.Buffer,s.Buffer.View());graph.Resolve(s.Buffer,s.Buffer.View());
+        assert(home.timeOrigin>=300 && graph.timeOrigin==home.timeOrigin);
+        assert(home.X().start==0 && graph.X().start==0 && graph.X().automatic);
+    }
     // OUTPUT OFF never blanks SOURCE or MEASURE readbacks; editors stay enabled.
     {
         SystemClass off;off.SetSimulationEnabled(true);off.SetVoltageSourceValue(3);off.SetCurrentLimitValue(.01f);

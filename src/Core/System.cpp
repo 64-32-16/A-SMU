@@ -57,7 +57,7 @@ void SystemClass::Reset()
     _ovpSetting = OvpSetting::Off;
     _ocpSetting = OcpSetting::Off;
     _sweepSettings=SweepSettings();_sweepProgress=SweepProgress();_pollingSweep=Hardware::SweepController();
-    ++_sweepCommandId;_manualCompleted=0;_acquisitionIdle=false;_sweepHistory=false;
+    ++_sweepCommandId;_manualCompleted=0;_acquisitionIdle=false;_sweepHistory=false;_savedSweepCount=0;
 
     _measureAutoUnit = true;
     _outputOn = false;
@@ -456,6 +456,7 @@ void SystemClass::SetOutputOn(bool enabled)
     if(IsSweepRunning()) {if(!enabled) AbortSweep();return;}
     _outputOn = enabled && _backend!=nullptr;
     if(_outputOn) {
+        ResumeLiveHistory();
         _acquisitionIdle=false;
         if(_triggerSettings.mode==TriggerMode::Sweep) SetTriggerMode(TriggerMode::Auto);
     }
@@ -482,7 +483,7 @@ void SystemClass::SetSimulationEnabled(bool enabled)
     StopTrigger();
     _backend=nullptr;_simulationEnabled=enabled;
     _measurement=Hardware::Measurement();_measurement.Voltage=_measurement.Current=0;
-    if(enabled) {_backend=&_simulator;_outputOn=CanEnableOutput();}
+    if(enabled) {_backend=&_simulator;SetOutputOn(true);}
     else _measurement.Fault=Hardware::Error::Unavailable;
     _hardwareDirty=true;
     Execute();
@@ -952,10 +953,15 @@ BufferStatistics SystemClass::GetMeasurementStatistics() const
 
 void SystemClass::ClearMeasurementBuffer()
 {
-    AbortSweep();_sweepHistory=false;_sweepProgress=SweepProgress();
+    ClearMeasurementHistory(false);
+}
+
+void SystemClass::ClearMeasurementHistory(bool preserveTimeOrigin)
+{
+    AbortSweep();_sweepHistory=false;_savedSweepCount=0;_sweepProgress=SweepProgress();
     if(_acquisition) _acquisition->Clear();
     _acquisitionStats=Hardware::AcquisitionStats();
-    Buffer.Reset();
+    Buffer.Reset(preserveTimeOrigin);
 }
 
 bool SystemClass::SetIVGraphStyle(GraphStyle style)
@@ -1039,7 +1045,7 @@ bool SystemClass::SetSweepSettings(const SweepSettings& s) {
 }
 bool SystemClass::StartSweep() {
     if(!CanEnableOutput() || !_backend || IsSweepRunning() || !SetSweepSettings(_sweepSettings)) return false;
-    ClearMeasurementBuffer();StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
+    ClearMeasurementHistory(true);StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
     _sweepVoltageRange=GetVoltageRangeMax(_voltageRange);_sweepCurrentRange=GetCurrentRangeMax(_currentRange);
     const float span=fmaxf(fabsf(_sweepSettings.start),fabsf(_sweepSettings.end));
     const float voltage=_sweepSettings.voltageMode?span:GetVoltageLimitValue();
@@ -1088,6 +1094,17 @@ void SystemClass::InvalidateLiveMeasurement() {
     if(_outputOn) _measurement.Flags|=Hardware::OutputOn|Hardware::OutputSettling;
     if(!_backend) _measurement.Fault=Hardware::Error::Unavailable;
 }
+void SystemClass::ResumeLiveHistory() {
+    if(!_sweepHistory) return;
+    const auto samples=Buffer.View();
+    _savedSweepCount=samples.Count();
+    for(uint16_t i=0;i<_savedSweepCount;++i) _savedSweep[i]=samples[i];
+    _sweepHistory=false;
+    // Reject queued OFF readings and in-flight work, but retain the time origin
+    // and existing samples. Live readings continue on the same elapsed-time axis.
+    if(_acquisition) _acquisition->Clear();
+}
+
 void SystemClass::FinishSweep() {
     _outputOn=false;_acquisitionIdle=true;_hardwareDirty=true;
     // Keep the last measured pair until a fresh OFF reading arrives. OFF is

@@ -1,5 +1,13 @@
 # A-SMU
 
+## Sweep-Rueckkehr und Graph - 05.12.2026
+
+OUTPUT ON nach einem Sweep fuehrt zentral ueber SystemClass den aktiven
+Messpuffer und seine Zeitachse fort. CLEAR BUFFER setzt den Zeitursprung zurueck. Der Sweep bleibt separat im RAM erhalten, bis CLEAR,
+Reset oder ein neuer Sweep ihn ersetzt. HOME, Graph und SCPI verwenden denselben
+Geraetezustand; BootManager-Sperren gelten auch fuer diesen Uebergang.
+Details: [Sweep.md](Sweep.md), [SCPI.md](SCPI.md), [system.md](system.md).
+
 ## Aktueller Entwicklungsweg – 04.12.2026
 
 Zuerst wird die gesamte GUI auf Raspberry Pi Pico 2 / RP2350 mit dem Riverdi RVT50UQFNWC03 V2 fertiggestellt. Die SMU-Funktionen werden durch einen Hardware-Simulationslayer auf Core 1 abgebildet; die reale SMU-Anbindung folgt danach.
