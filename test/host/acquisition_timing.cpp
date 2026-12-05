@@ -47,10 +47,12 @@ int main() {
     system.SetNplcProfile(0);system.SetAcquisition(&transport);system.ClearMeasurementBuffer();system.ExecuteAtTime(0,0);
     for(unsigned n=1;n<=200;++n) transport.Tick(n*period);
     assert(system.Buffer.IsEmpty());
-    system.ExecuteAtTime(80,80000);assert(system.Buffer.GetCount()==200);
+    system.ExecuteAtTime(80,80000);
+    const unsigned validCount=200-(OutputController::RampMs+OutputController::MeasureSettleMs)*1000/period+1;
+    assert(system.Buffer.GetCount()==validCount); // settling records never enter history
     assert(system.GetMeasurement().TimeMs==80 && system.Buffer.GetLatest()->TimeMs==80);
     const auto view=system.Buffer.View();const float first=view[0].Voltage;
-    transport.Tick(201*period);assert(view.Count()==200 && view[0].Voltage==first);
+    transport.Tick(201*period);assert(view.Count()==validCount && view[0].Voltage==first);
     system.ClearMeasurementBuffer();system.ExecuteAtTime(81,81000);assert(system.Buffer.IsEmpty());
     for(unsigned n=202;n<202+AcquisitionCore::Capacity+2;++n) transport.Tick(n*period);
     system.ExecuteAtTime(200,200000);assert(system.GetAcquisitionStats().queueOverruns>0);
@@ -63,6 +65,7 @@ int main() {
     TestAcquisition triggered;SystemClass device;
     device.SetSimulationEnabled(true);device.SetNplcProfile(0);device.SetAcquisition(&triggered);device.ClearMeasurementBuffer();
     assert(device.SetTriggerMode(TriggerMode::Manual));device.ExecuteAtTime(0,0);
+    triggered.Tick(0);triggered.Tick(10000); // settle independently of manual triggers
     triggered.Tick(1000);assert(!triggered.Read(m));assert(!device.StartTrigger());
     device.ExecuteAtTime(1,1000);
     triggered.Tick(2000);assert(!triggered.Read(m)); // selecting MANUAL is not a measurement
@@ -86,7 +89,7 @@ int main() {
     assert(device.SetTriggerMode(TriggerMode::Auto));device.ExecuteAtTime(13,13000);
     triggered.Tick(13400);device.ExecuteAtTime(13,13400);assert(device.Buffer.GetCount()==7);
     // Polling fallback also requires an explicit manual request.
-    SystemClass polling;polling.SetSimulationEnabled(true);polling.SetTriggerMode(TriggerMode::Manual);
+    SystemClass polling;polling.SetSimulationEnabled(true);polling.ExecuteAt(100);polling.SetTriggerMode(TriggerMode::Manual);
     polling.ClearMeasurementBuffer();polling.ExecuteAtTime(0,0);assert(polling.Buffer.IsEmpty());
     assert(!polling.StartTrigger());polling.ExecuteAtTime(1,1000);assert(polling.Buffer.IsEmpty());
     assert(polling.TriggerMeasurement());polling.ExecuteAtTime(1,1000);assert(polling.Buffer.GetCount()==1);
@@ -94,7 +97,7 @@ int main() {
     // MANUAL remains ready after cancel and after a backend reconnect.
     polling.StopTrigger();assert(polling.TriggerMeasurement());
     polling.SetSimulationEnabled(false);assert(!polling.TriggerMeasurement());
-    polling.SetSimulationEnabled(true);polling.ClearMeasurementBuffer();
+    polling.SetSimulationEnabled(true);polling.ExecuteAt(100);polling.ClearMeasurementBuffer();
     polling.ExecuteAtTime(3,3000);assert(polling.Buffer.IsEmpty());
     assert(polling.TriggerMeasurement());polling.ExecuteAtTime(4,4000);assert(polling.Buffer.GetCount()==1);
     // Timer rollover and backend-not-ready retry.

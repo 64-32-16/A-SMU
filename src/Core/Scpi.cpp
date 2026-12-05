@@ -48,19 +48,19 @@ bool Scpi::Execute(const char* line,char* reply,size_t capacity) {
     if(measureVoltage || measureCurrent || Equal(start,"READ?")) {
         // Core 0 owns this record: voltage, current and status share one snapshot.
         const auto sample=_system.GetMeasurement();
-        const bool invalid=sample.Fault!=Hardware::Error::None ||
-            !isfinite(sample.Voltage) || !isfinite(sample.Current);
+        const bool invalid=!sample.HasValidPair();
         char voltage[24],current[24];
-        if(invalid) {strcpy(voltage,"NAN");strcpy(current,"NAN");}
-        else {
-            snprintf(voltage,sizeof(voltage),"%.9g",double(sample.Voltage));
-            snprintf(current,sizeof(current),"%.9g",double(sample.Current));
-        }
+        if(sample.HasValidVoltage()) snprintf(voltage,sizeof(voltage),"%.9g",double(sample.Voltage));
+        else strcpy(voltage,"NAN");
+        if(sample.HasValidCurrent()) snprintf(current,sizeof(current),"%.9g",double(sample.Current));
+        else strcpy(current,"NAN");
         if(measureVoltage || measureCurrent) Reply(reply,capacity,measureVoltage?voltage:current);
         else {
             const unsigned status=((sample.Flags&Hardware::OutputOn)?1u:0u) |
                 ((sample.Flags&Hardware::VoltageOverrange)?2u:0u) |
-                ((sample.Flags&Hardware::CurrentOverrange)?4u:0u) | (invalid?8u:0u);
+                ((sample.Flags&Hardware::CurrentOverrange)?4u:0u) | (invalid?8u:0u) |
+                (!sample.HasValidVoltage()?16u:0u) | (!sample.HasValidCurrent()?32u:0u) |
+                ((sample.Flags&Hardware::OutputSettling)?64u:0u);
             snprintf(reply,capacity,"%s,%s,%u\n",voltage,current,status);
         }
         return true;
@@ -78,9 +78,26 @@ bool Scpi::Execute(const char* line,char* reply,size_t capacity) {
     if(Equal(start,"OUTP") || Equal(start,"OUTPUT")) {
         if(Equal(value,"OFF") || Equal(value,"0")) _system.SetOutputOn(false);
         else if(Equal(value,"ON") || Equal(value,"1")) {
-            if(sweeping || !_system.HasHardwareBackend()) Error(EventCode::SettingsConflict);
+            if(sweeping || !_system.HasHardwareBackend() || !_system.CanEnableOutput()) Error(EventCode::SettingsConflict);
             else _system.SetOutputOn(true);
         } else Error(EventCode::DataOutOfRange);
+        return false;
+    }
+    if(Equal(start,"OUTP:OFF:MODE") || Equal(start,"OUTPUT:OFF:MODE")) {
+        if(query) {Reply(reply,capacity,_system.GetOutputOffStateText());return true;}
+        if(sweeping) Error(EventCode::SettingsConflict);
+        else if(Equal(value,"ZERO")) _system.SetOutputOffState(OutputOffState::Zero);
+        else if(Equal(value,"Z_HIGH")) _system.SetOutputOffState(OutputOffState::ZHigh);
+        else if(Equal(value,"RELAY_OFF")) _system.SetOutputOffState(OutputOffState::RelayOff);
+        else Error(EventCode::DataOutOfRange);
+        return false;
+    }
+    if(Equal(start,"SIM:EXT:CURR")) {
+        if(query) {snprintf(reply,capacity,"%.9g\n",_system.GetSimulationSettings().externalCurrent);return true;}
+        char* tail=nullptr;const double amps=strtod(value,&tail);
+        while(tail && isspace(static_cast<unsigned char>(*tail))) ++tail;
+        if(sweeping) Error(EventCode::SettingsConflict);
+        else if(tail==value || !tail || *tail || !_system.SetSimulationExternalCurrent(amps)) Error(EventCode::DataOutOfRange);
         return false;
     }
     if(Equal(start,"SOUR:FUNC") || Equal(start,"SOURCE:FUNCTION")) {

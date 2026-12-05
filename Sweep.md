@@ -69,7 +69,7 @@ Start, End und Limit verwenden dieselbe NumberPad-Instanz wie Home, mit Vorzeich
 
 ## Modusauswahl
 
-MENU > Measure > Trigger bietet SWEEP als vierten Modus und einen direkten Link zu den Sweep-Einstellungen. Start aktiviert automatisch SWEEP. Nach Ende oder Abort bleibt dieser Modus auf IDLE. AUTO waehlen startet die kontinuierliche Erfassung wieder; bei einem noch laufenden Sweep wird zuvor abgebrochen und der Ausgang ausgeschaltet.
+MENU > Measure > Trigger bietet SWEEP als vierten Modus und einen direkten Link zu den Sweep-Einstellungen. Start aktiviert automatisch SWEEP. Nach Ende oder Abort bleibt dieser Modus auf IDLE. Gueltige OFF-Messwerte werden live aktualisiert, ohne die Sweep-Historie zu erweitern. OUTPUT ON wechselt aus dem wartenden SWEEP-Modus zu AUTO. Die Historie bleibt bis CLEAR oder neuem Sweep erhalten. AUTO waehlen aktiviert die kontinuierliche Live-Erfassung ebenfalls; bei einem noch laufenden Sweep wird zuvor abgebrochen und der Ausgang ausgeschaltet.
 
 ## Dioden-Testlast
 

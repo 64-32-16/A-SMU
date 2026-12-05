@@ -1,8 +1,18 @@
 # A-SMU
 
-## Aktueller Entwicklungsweg – 19.11.2026
+## Aktueller Entwicklungsweg – 04.12.2026
 
-Zuerst wird die gesamte GUI auf Raspberry Pi Pico / RP2040 mit dem Riverdi RVT50UQFNWC03 V2 fertiggestellt. Die SMU-Funktionen werden durch einen Hardware-Simulationslayer abgebildet; die reale SMU-Anbindung folgt danach. Aktuell läuft noch die vorhandene Demo-Messwertsimulation, der vollständige Layer ist der nächste Schritt.
+Zuerst wird die gesamte GUI auf Raspberry Pi Pico 2 / RP2350 mit dem Riverdi RVT50UQFNWC03 V2 fertiggestellt. Die SMU-Funktionen werden durch einen Hardware-Simulationslayer auf Core 1 abgebildet; die reale SMU-Anbindung folgt danach.
+
+PlatformIO verwendet standardmäßig `pico2` (150 MHz). Build: `pio run`.
+Upload: `pio run -e pico2 -t upload`. Der USB-Port wird automatisch erkannt;
+bei mehreren Geräten `--upload-port COMx` ergänzen.
+Alternativ beim USB-Anstecken BOOTSEL gedrückt halten, dann loslassen und
+`.pio/build/pico2/firmware.uf2` auf das BOOTSEL-Laufwerk kopieren.
+
+`scripts/eve_pico2.py` ergänzt die Pico-2-Erkennung der EVE-5.x-Bibliothek,
+damit das Display den konfigurierten SPI1 über den Pico-SDK-Treiber verwendet.
+Eine Build-Prüfung in GDClass verhindert den Rückfall auf den generischen SPI0-Treiber.
 
 Komponenten und offene Abgleiche: [Hardware.md](Hardware.md). Weitere Projektdokumente: [system.md](system.md), [ux.md](ux.md), [smu_backlog.md](smu_backlog.md).
 

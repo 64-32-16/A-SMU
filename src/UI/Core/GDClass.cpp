@@ -3,6 +3,11 @@
 #include "EVE.h"
 #include "PlotRaster.h"
 #include "UiTiming.h"
+#include "Core/Hardware/GpioInputPolicy.h"
+
+#if defined(ARDUINO_RASPBERRY_PI_PICO_2) && !defined(EVE_TARGET_ARDUINO_RP2040_H)
+#error "Pico 2 requires the EVE Pico SDK backend configured for SPI1"
+#endif
 
 namespace
 {
@@ -58,6 +63,12 @@ void GDClass::begin(byte p)
     displaySpi.beginTransaction(SPISettings(displaySpiHz, MSBFIRST, SPI_MODE0));
 
     EveStatus = EVE_init();
+    // Apply after both Arduino SPI.begin() and EVE's SDK initialization,
+    // since gpio_set_function enables input again. MISO stays enabled.
+    Hardware::DisableOutputInputBuffer(EVE_SCK);
+    Hardware::DisableOutputInputBuffer(EVE_MOSI);
+    Hardware::DisableOutputInputBuffer(EVE_CS);
+    Hardware::DisableOutputInputBuffer(EVE_PDN);
     // The EVE SDK initializes the peripheral too; restore the requested clock.
     spi_set_baudrate(EVE_SPI,displaySpiHz);
     Serial.print("Display SPI Hz: ");Serial.println(spi_get_baudrate(EVE_SPI));

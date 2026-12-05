@@ -76,7 +76,7 @@ int main() {
     auto write=[&](const char* command) {lastCommand=command;assert(!commandsExt.Execute(command,reply,sizeof(reply)));};
     auto query=[&](const char* command) {assert(commandsExt.Execute(command,reply,sizeof(reply)));};
     auto error=[&](const char* prefix) {query("SYST:ERR?");if(strncmp(reply,prefix,strlen(prefix))) fprintf(stderr,"After %s: expected %s, got %s",lastCommand,prefix,reply);assert(!strncmp(reply,prefix,strlen(prefix)));};
-    query("READ?");assert(!strcmp(reply,"NAN,NAN,8\n"));
+    query("READ?");assert(!strcmp(reply,"NAN,NAN,56\n"));
     query("MEAS:VOLT?");assert(!strcmp(reply,"NAN\n"));
     write("OUTP ON");error("-221,");
     write("SOUR:VOLT:ILIM 0.02");error("0,");
@@ -107,7 +107,7 @@ int main() {
     write("SOUR:FUNC VOLT");write("SOUR:VOLT:RANG 30");write("SOUR:VOLT 20");
     write("SOUR:VOLT:RANG 5");assert(ext.GetVoltageSetpoint()==0);
     write("SOUR:CURR:RANG 0.001");assert(ext.GetCurrentLimitValue()==0);
-    write("SOUR:VOLT 2");ext.SetSimulationEnabled(true);ext.Execute();
+    write("SOUR:VOLT 2");ext.SetSimulationEnabled(true);ext.ExecuteAt(100);
     query("READ?");double u=0,a=0;unsigned status=0;
     assert(sscanf(reply,"%lf,%lf,%u",&u,&a,&status)==3);
     assert(fabs(u-ext.GetMeasurement().Voltage)<1e-6 && fabs(a-ext.GetMeasurement().Current)<1e-8);
@@ -126,7 +126,7 @@ int main() {
     const char* blocked[]={"SOUR:CURR:VLIM 1","SOUR:VOLT:RANG 30","SOUR:CURR:RANG 0.1","SOUR:CURR 0.001","OUTP ON"};
     for(const char* command:blocked) {write(command);error("-221,");assert(ext.IsSweepRunning());}
     write("OUTP OFF");assert(!ext.IsSweepRunning() && !ext.GetOutputOn());error("0,");
-    ext.SetSimulationEnabled(false);query("READ?");assert(!strcmp(reply,"NAN,NAN,8\n"));
+    ext.SetSimulationEnabled(false);query("READ?");assert(!strcmp(reply,"NAN,NAN,56\n"));
     // A manual current range also bounds the current limit.
     SystemClass narrowRange;Scpi narrowScpi(narrowRange);
     assert(!narrowScpi.Execute("SOUR:CURR:RANG 0.001",reply,sizeof(reply)));

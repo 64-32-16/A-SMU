@@ -261,11 +261,13 @@ void VoltageSourcePanel::UpdateTexts()
     char valueText[32];
     char unitText[16];
 
-    DisplayFormat::FormatFixedValue(DisplayQuantity::Voltage, _system->GetVoltage(),
-                                    _measFormatState,
-                                    true,
-                                    valueText, sizeof(valueText), unitText, sizeof(unitText));
-    snprintf(_readingTextBuffer, sizeof(_readingTextBuffer), "%s %s", valueText, unitText);
+    if(_system->GetMeasurement().HasValidVoltage()) {
+        DisplayFormat::FormatFixedValue(DisplayQuantity::Voltage, _system->GetVoltage(),
+                                        _measFormatState,
+                                        true,
+                                        valueText, sizeof(valueText), unitText, sizeof(unitText));
+        snprintf(_readingTextBuffer, sizeof(_readingTextBuffer), "%s %s", valueText, unitText);
+    } else snprintf(_readingTextBuffer,sizeof(_readingTextBuffer),"---");
 
     DisplayFormat::FormatValue(DisplayQuantity::Voltage, _system->IsSweepRunning()?_system->GetSweepProgress().setpoint:_system->GetVoltageSourceValue(),
                                _sourceFormatState,

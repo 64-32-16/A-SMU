@@ -21,7 +21,7 @@ int main() {
     assert(shared.GetOutputOn() && shared.GetCurrentLimitValue()==.01f);
     shared.SetCurrentLimitValue(2e-6f);assert(shared.GetCurrentLimitValue()==.01f);
     uint32_t sharedUs=0;
-    for(unsigned n=0;shared.IsSweepRunning() && n<20;++n) {
+    for(unsigned n=0;shared.IsSweepRunning() && n<200;++n) {
         sharedUs+=500;shared.ExecuteAtTime(sharedUs/1000,sharedUs);
     }
     assert(shared.GetSweepProgress().state==SweepState::Complete && !shared.GetOutputOn());
@@ -35,6 +35,7 @@ int main() {
     SimulationAcquisition acq;acq.WorkerReady();assert(acq.Start());
     SystemClass s;Status(s,"IDLE");assert(!s.StartSweep());
     s.SetSimulationEnabled(true);s.SetNplcProfile(0);s.SetAcquisition(&acq);Status(s,"CONT");
+    s.Execute();for(int n=0;n<100;++n) Step(acq,s);s.ClearMeasurementBuffer();
     s.SetTriggerMode(TriggerMode::Manual);Status(s,"WAIT");assert(s.TriggerMeasurement());Status(s,"RUN");
     s.Execute();for(int i=0;i<5;++i) Step(acq,s);Status(s,"WAIT");
     s.SetTriggerMode(TriggerMode::Timer);Status(s,"IDLE");assert(s.StartTrigger());Status(s,"RUN");
@@ -74,7 +75,7 @@ int main() {
     assert(!s.IsSweepRunning() && s.Buffer.GetCount()==BufferClass::Capacity && s.GetAcquisitionStats().queueOverruns==0);
     v=s.Buffer.View();for(unsigned i=0;i<v.Count();++i) Near(v[i].Voltage,plan.ValueAt(i));
     // Abort drains queued completed points and rejects later work.
-    assert(s.StartSweep());s.Execute();for(unsigned i=0;i<10;++i) Step(acq,s,false,500);
+    assert(s.StartSweep());s.Execute();for(unsigned i=0;i<40;++i) Step(acq,s,false,500);
     s.AbortSweep();const auto kept=s.Buffer.GetCount();assert(kept>0 && !s.GetOutputOn());Status(s,"IDLE");
     for(unsigned i=0;i<10;++i) Step(acq,s);assert(s.Buffer.GetCount()==kept && s.GetSweepProgress().state==SweepState::Aborted);
     // Pending Start then Abort before the worker receives it never produces data.
@@ -84,10 +85,10 @@ int main() {
     plan.points=2;plan.end=NAN;assert(!s.SetSweepSettings(plan));plan.end=100;assert(!s.SetSweepSettings(plan));
     s.Reset();s.SetSimulationEnabled(true);s.SetNplcProfile(0);plan=SweepSettings();plan.points=2;plan.settlingUs=0;
     assert(s.SetSweepSettings(plan) && s.StartSweep());s.Execute();
-    for(unsigned i=0;s.IsSweepRunning() && i<20;++i) Step(acq,s);assert(s.Buffer.GetCount()==2 && !s.IsSweepRunning());
+    for(unsigned i=0;s.IsSweepRunning() && i<200;++i) Step(acq,s);assert(s.Buffer.GetCount()==2 && !s.IsSweepRunning());
     s.SetTriggerMode(TriggerMode::Auto);Status(s,"CONT");
     const auto beforeAuto=s.Buffer.GetTotalSamples();s.Execute();
-    for(int i=0;i<10;++i) Step(acq,s);assert(s.Buffer.GetTotalSamples()>beforeAuto);
+    for(int i=0;i<10;++i) Step(acq,s);assert(s.Buffer.GetTotalSamples()==beforeAuto); // preserve sweep history even while live readings continue
     assert(s.SetTriggerMode(TriggerMode::Sweep));Status(s,"IDLE");s.Execute();
     const auto idleCount=s.Buffer.GetTotalSamples();
     for(int i=0;i<20;++i) Step(acq,s);assert(s.Buffer.GetTotalSamples()==idleCount);
@@ -97,7 +98,7 @@ int main() {
     assert(s.SetTriggerMode(TriggerMode::Auto));Status(s,"CONT");
     assert(!s.IsSweepRunning() && !s.GetOutputOn() && s.GetSweepProgress().state==SweepState::Aborted);
     s.Execute();for(int i=0;i<10;++i) Step(acq,s);
-    assert(s.Buffer.GetCount()>0 && s.Buffer.GetLatest()->Voltage==0);
+    assert(s.Buffer.IsEmpty()); // aborted before a valid point; OFF monitoring does not fabricate history
     assert(s.SetTriggerMode(TriggerMode::Sweep) && s.SetTriggerMode(TriggerMode::Manual));Status(s,"WAIT");
     assert(s.SetTriggerMode(TriggerMode::Sweep) && s.SetTriggerMode(TriggerMode::Timer));Status(s,"IDLE");
     TriggerSettings paused;paused.mode=TriggerMode::Sweep;paused.armed=true;paused.issued=10;
@@ -105,6 +106,7 @@ int main() {
     assert(!controller.Due(1000000,missed)); // Sweep cannot fall through to TIMER timing
     // Identical sequence in the synchronous fallback, across micros rollover.
     SystemClass fallback;fallback.SetSimulationEnabled(true);fallback.SetNplcProfile(0);
+    fallback.ExecuteAt(100);
     assert(fallback.SetSweepSettings(plan) && fallback.StartSweep());
     uint32_t now=0xffffff00u;fallback.ExecuteAtTime(0,now);assert(fallback.Buffer.IsEmpty());
     now+=399;fallback.ExecuteAtTime(1,now);assert(fallback.Buffer.IsEmpty());

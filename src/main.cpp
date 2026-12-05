@@ -6,6 +6,7 @@
 #include "Core/Beeper.h"
 #include "Core/Hardware/EepromSettingsStorage.h"
 #include "Core/Hardware/SharedSpiW5500.h"
+#include "Core/Hardware/GpioInputPolicy.h"
 #include "Core/System.h"
 #include "Core/Scpi.h"
 #include "Core/ScpiLine.h"
@@ -44,19 +45,20 @@ Hardware::SimulationAcquisition acquisition;
 EepromSettingsStorage settingsStorage;
 // Mainboard rev. 2026-11-30: W5500 CS GP22, shared SPI1.
 // Use the core's packet polling until ETH_INT_N/GP8 is verified on this board.
-LwipIntfDev<Hardware::SharedSpiW5500> ethernet(22, SPI1, -1);
+LwipIntfDev<Hardware::SharedSpiW5500> ethernet(Hardware::EthernetCsPin, SPI1, -1);
 // Set true only for the bounded register diagnostic without network startup.
 constexpr bool W5500_DIAGNOSTIC_ONLY=false;
 constexpr bool W5500_NETWORK_DIAGNOSTIC=false;
 constexpr bool W5500_SERIAL_DIAGNOSTIC=false;
 constexpr bool W5500_RUNTIME_WATCHDOG=true;
-constexpr uint8_t W5500_RESET_PIN=28;
+constexpr uint8_t W5500_RESET_PIN=Hardware::EthernetResetPin;
 // GP28 -> RSTn wiring confirmed on the test board, 2026-12-01.
 constexpr bool W5500_RESET_CONNECTED=true;
 void ResetW5500IfConnected() {
     if(!W5500_RESET_CONNECTED) return;
     digitalWrite(W5500_RESET_PIN,LOW);
     pinMode(W5500_RESET_PIN,OUTPUT);
+    Hardware::DisableOutputInputBuffer(W5500_RESET_PIN);
     delay(1); // RSTn active low, minimum pulse 500 us.
     digitalWrite(W5500_RESET_PIN,HIGH);
     delay(50); // Allow startup before any W5500 SPI access.
@@ -87,44 +89,44 @@ uint8_t ethernetHardwareMac[6]={};
 uint8_t ethernetPhyStatus=0;
 uint8_t ReadW5500CommonRegister(uint16_t address) {
     SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(22, LOW);
+    digitalWrite(Hardware::EthernetCsPin, LOW);
     SPI1.transfer(address>>8);
     SPI1.transfer(address&0xff);
     SPI1.transfer(0x00); // Common register block, read, variable length
     const uint8_t value=SPI1.transfer(0);
-    digitalWrite(22, HIGH);
+    digitalWrite(Hardware::EthernetCsPin, HIGH);
     SPI1.endTransaction();
     return value;
 }
 void WriteW5500CommonRegister(uint16_t address, uint8_t value) {
     SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(22, LOW);
+    digitalWrite(Hardware::EthernetCsPin, LOW);
     SPI1.transfer(address>>8);
     SPI1.transfer(address&0xff);
     SPI1.transfer(0x04); // Common register block, write, variable length
     SPI1.transfer(value);
-    digitalWrite(22, HIGH);
+    digitalWrite(Hardware::EthernetCsPin, HIGH);
     SPI1.endTransaction();
 }
 uint8_t ReadW5500SocketRegister(uint16_t address) {
     SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(22, LOW);
+    digitalWrite(Hardware::EthernetCsPin, LOW);
     SPI1.transfer(address>>8);
     SPI1.transfer(address&0xff);
     SPI1.transfer(0x08); // Socket 0 register block, read, variable length
     const uint8_t value=SPI1.transfer(0);
-    digitalWrite(22, HIGH);
+    digitalWrite(Hardware::EthernetCsPin, HIGH);
     SPI1.endTransaction();
     return value;
 }
 void WriteW5500SocketRegister(uint16_t address, uint8_t value) {
     SPI1.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(22, LOW);
+    digitalWrite(Hardware::EthernetCsPin, LOW);
     SPI1.transfer(address>>8);
     SPI1.transfer(address&0xff);
     SPI1.transfer(0x0c); // Socket 0 register block, write, variable length
     SPI1.transfer(value);
-    digitalWrite(22, HIGH);
+    digitalWrite(Hardware::EthernetCsPin, HIGH);
     SPI1.endTransaction();
 }
 WiFiServer scpiServer(SystemClass::ScpiTcpPort);
@@ -172,7 +174,7 @@ void loop1() {
     busy_wait_us_32(50);
 }
 constexpr uint32_t SERIAL_WAIT_TIMEOUT_MS = 1000;
-constexpr uint8_t BEEPER_PIN = 9;
+constexpr uint8_t BEEPER_PIN = Hardware::BeeperPin;
 
 Container root(0, 0, 800, 480);
 MainPage mainPage(0, 0, 800, 480);
@@ -473,8 +475,41 @@ void OpenXYGraphPopup(Button* sender)
     xyGraphPopup.Open();
 }
 
+// Startup frames share GD and SPI arbitration with the normal UI.
+void DrawBootFrame() {
+    if(GD.EveStatus!=0) return;
+    Hardware::EthernetBackgroundGuard networkGuard(ethernetDetected);
+    GDClass::SpiAccess access;
+    if(!GD.BeginFrame()) return;
+    GD.ClearColorRGB(Theme::MainScreenBackground);GD.Clear();
+    System.GetBootManager().Draw();GD.swap();
+}
+
+// Keep each completed result readable before moving to the next boot row.
+// Short yields and SPI guards keep USB, Core 1 and the network watchdog alive.
+void ShowBootResult(BootManager::Component item,BootManager::Result result) {
+    System.ReportBootCheck(item,result);
+    const uint32_t start=millis();
+    uint32_t lastDraw=start;
+    DrawBootFrame();
+    do {
+        if(ethernetDetected && W5500_RUNTIME_WATCHDOG) watchdog_update();
+        {
+            Hardware::EthernetBackgroundGuard networkGuard(ethernetDetected);
+            if(ethernetDetected) ethernet.handlePackets();
+        }
+        System.Execute();
+        const uint32_t now=millis();
+        if(uint32_t(now-lastDraw)>=FRAME_TIME_MS) {DrawBootFrame();lastDraw=now;}
+        delay(1);
+    } while(uint32_t(millis()-start)<BootManager::CheckDisplayMs);
+}
+
 void setup()
 {
+    System.BeginBoot();
+    System.Reset();
+    Hardware::ConfigureUnusedInputBuffers();
     ethernetBeginTimedOut=watchdog_caused_reboot() &&
         watchdog_hw->scratch[0]==W5500_BEGIN_WATCHDOG_MARKER;
     ethernetRuntimeTimedOut=watchdog_caused_reboot() &&
@@ -483,10 +518,12 @@ void setup()
     watchdog_hw->scratch[0]=0;
     // Both SPI1 targets must be deselected before either peripheral initializes.
     // Set the output latch before changing direction to avoid an active-low pulse.
-    digitalWrite(17, HIGH);
-    pinMode(17, OUTPUT);
-    digitalWrite(22, HIGH);
-    pinMode(22, OUTPUT);
+    digitalWrite(EVE_CS, HIGH);
+    pinMode(EVE_CS, OUTPUT);
+    Hardware::DisableOutputInputBuffer(EVE_CS);
+    digitalWrite(Hardware::EthernetCsPin, HIGH);
+    pinMode(Hardware::EthernetCsPin, OUTPUT);
+    Hardware::DisableOutputInputBuffer(Hardware::EthernetCsPin);
     Serial.begin(115200);
     const uint32_t serialWaitStartMs = millis();
     while (!Serial && (millis() - serialWaitStartMs) < SERIAL_WAIT_TIMEOUT_MS) {}
@@ -498,25 +535,34 @@ void setup()
         "W5500 hardware reset on GP28 complete":
         "W5500 hardware reset disabled: GP28 wiring not confirmed");
 
+    System.ReportBootCheck(BootManager::Component::Display,BootManager::Result::Running);
     GD.begin(0);
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
+    ShowBootResult(BootManager::Component::Display,GD.EveStatus==0?BootManager::Result::Ok:BootManager::Result::Error);
+    // These checks are not implemented yet; show that honestly, one row at a time.
+    ShowBootResult(BootManager::Component::Interfaces,BootManager::Result::NotChecked);
+    ShowBootResult(BootManager::Component::Temperature,BootManager::Result::NotChecked);
+    ShowBootResult(BootManager::Component::Fan,BootManager::Result::NotChecked);
 
     Beeper.Begin(BEEPER_PIN, true);
     Beeper.SetClickAllowed([](){return System.GetUserInterfaceSettings().keyClick;});
 
-    System.Reset();
     System.LogEvent(EventCode::Started);
     if(ethernetBeginTimedOut) System.LogEvent(EventCode::NetworkStartTimeout);
     if(ethernetRuntimeTimedOut) System.LogEvent(EventCode::NetworkRuntimeTimeout);
+    System.ReportBootCheck(BootManager::Component::Storage,BootManager::Result::Running);
+    DrawBootFrame();
     System.BeginPersistentSettings(settingsStorage);
+    ShowBootResult(BootManager::Component::Storage,
+        System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error?BootManager::Result::Warning:BootManager::Result::Ok);
     if(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error) System.LogEvent(EventCode::SettingsFailed);
     Serial.println(System.GetSettingsStorageStatus()==SettingsPersistence::Status::Loaded?
         "Settings loaded from EEPROM":System.GetSettingsStorageStatus()==SettingsPersistence::Status::Error?
         "ERROR: settings storage unavailable":"Settings defaults (empty/invalid EEPROM)");
     GD.SetBacklightPercent(System.GetEffectiveBacklightPercent());
     System.SetSimulationEnabled(true);
-    // GUI development currently assumes an always-enabled simulated output.
-    System.SetOutputOn(true);
+    // Boot never energizes the output automatically, including simulation.
+    System.SetOutputOn(false);
     mainPage.SetSystem(&System);
     sourceRangePopup.SetSystem(&System);
     sourceModePopup.SetSystem(&System);
@@ -617,6 +663,8 @@ void setup()
     root.AddChild(&resistanceRangePopup);
     root.AddChild(&measureModePopup);
 
+    System.ReportBootCheck(BootManager::Component::Acquisition,BootManager::Result::Running);
+    DrawBootFrame();
     const uint32_t workerWaitStart=millis();
     bool workerStarted=false;
     do {
@@ -630,6 +678,9 @@ void setup()
         Serial.println("ERROR: Core 1 not ready; synchronous simulation fallback");
         System.LogEvent(EventCode::AcquisitionFailed);
     }
+    ShowBootResult(BootManager::Component::Acquisition,workerStarted?BootManager::Result::Ok:BootManager::Result::Error);
+    System.ReportBootCheck(BootManager::Component::Network,BootManager::Result::Running);
+    DrawBootFrame();
     // The display and W5500 have separate CS lines; both run on Core 0.
     ethernetVersion=ReadW5500CommonRegister(0x0039);
     if(W5500_SERIAL_DIAGNOSTIC) {
@@ -710,6 +761,10 @@ void setup()
             }
         }
     }
+    ShowBootResult(BootManager::Component::Network,ethernetDetected?BootManager::Result::Ok:BootManager::Result::Warning);
+    // Every row has now been displayed for its minimum result duration.
+    System.CompleteBoot(millis());
+    DrawBootFrame();
     Serial.println("Setup done");
     if(!ethernetDetected && !W5500_DIAGNOSTIC_ONLY && !ethernetBeginTimedOut && !ethernetRuntimeTimedOut)
         System.LogEvent(EventCode::NetworkFailed);
@@ -728,7 +783,7 @@ void loop()
         // Service DHCP retries and TCP timers even if the async timer is delayed.
         sys_check_timeouts();
     }
-    ServiceScpiTcp();
+    if(!System.GetBootManager().IsScreenVisible(millis())) ServiceScpiTcp();
     const bool clientConnected=scpiClient && scpiClient.connected();
     if(clientConnected!=System.IsRemoteConnected())
         System.LogEvent(clientConnected?EventCode::ClientConnected:EventCode::ClientDisconnected);
@@ -824,7 +879,7 @@ void loop()
     const uint32_t now = millis();
     System.UpdateUserInterface(now);
 
-    if ((now - lastTouchMs) >= TOUCH_TIME_MS)
+    if (!System.GetBootManager().IsScreenVisible(now) && (now - lastTouchMs) >= TOUCH_TIME_MS)
     {
         lastTouchMs = now;
         UI_TOUCH_POLL();
@@ -952,7 +1007,8 @@ void loop()
     GD.Vertex2f(1, 479);
     GD.Vertex2f(1, 1);
 
-    UI_TIMED(Draw, root.Draw());
+    if(System.GetBootManager().IsScreenVisible(now)) System.GetBootManager().Draw();
+    else UI_TIMED(Draw, root.Draw());
 
     UI_TIMED(Swap, GD.swap());
 

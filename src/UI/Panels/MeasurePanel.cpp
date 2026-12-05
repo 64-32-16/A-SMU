@@ -392,7 +392,11 @@ void MeasurePanel::FormatMainValue(char* valueBuffer, size_t valueBufferSize,
         return;
     }
 
-    if(_system->GetMeasurement().Fault!=Hardware::Error::None) {
+    const auto& measurement=_system->GetMeasurement();
+    const auto mode=_system->GetMeasureMode();
+    const bool valid=mode==MeasureMode::Voltage?measurement.HasValidVoltage():
+        mode==MeasureMode::Current?measurement.HasValidCurrent():measurement.HasValidPair();
+    if(!valid) {
         snprintf(valueBuffer,valueBufferSize,"---");if(unitBufferSize) unitBuffer[0]='\0';return;
     }
     switch (_system->GetMeasureMode())

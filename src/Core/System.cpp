@@ -53,7 +53,7 @@ void SystemClass::Reset()
     _currentRange = CurrentRange::Range100mA;
     _resistanceRange = ResistanceRange::Auto;
     _sourceMode = SourceMode::Voltage;
-    _outputOffState = OutputOffState::Standard;
+    _outputOffState = OutputOffState::ZHigh;
     _ovpSetting = OvpSetting::Off;
     _ocpSetting = OcpSetting::Off;
     _sweepSettings=SweepSettings();_sweepProgress=SweepProgress();_pollingSweep=Hardware::SweepController();
@@ -152,7 +152,7 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
             Hardware::Measurement sample;bool received=false;
             // Bounded draining; the worker never touches the history or GUI.
             for(unsigned i=0;i<Hardware::AcquisitionCore::Capacity && _acquisition->Read(sample);++i) {
-                _measurement=sample;Buffer.AddSample(sample);received=true;
+                _measurement=sample;if(!_sweepHistory || IsSweepRunning()) Buffer.AddSample(sample);received=true;
             }
             if(received && !IsSweepRunning()) {
                 AutoAdjustVoltageRangeForValue(fmaxf(fabsf(sample.Voltage),fabsf(_voltageSetpoint)));
@@ -168,7 +168,7 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
             // Worker completion is not consumer completion: drain every published
             // point before changing the command (which invalidates pending data).
             if(Buffer.GetCount()<_sweepProgress.completed) _sweepProgress.state=SweepState::Running;
-            if(_sweepProgress.state!=SweepState::Running) {_outputOn=false;_acquisitionIdle=true;}
+            if(_sweepProgress.state!=SweepState::Running) FinishSweep();
         }
         if(enabled) return;
     }
@@ -185,10 +185,11 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
         Hardware::Measurement point;
         if(_pollingSweep.Step(*_backend,MakeHardwareRequest(),now,nowUs,point)) {_measurement=point;Buffer.AddSample(point);}
         _sweepProgress=_pollingSweep.Progress();
-        if(!IsSweepRunning()) {_outputOn=false;_acquisitionIdle=true;}
+        if(!IsSweepRunning()) FinishSweep();
         return;
     }
     _backend->Apply(MakeHardwareRequest());
+    _backend->Service(now);
     _trigger.Configure(MakeHardwareRequest().trigger,nowUs,MeasurementTiming::PairTimeUs(_nplcProfile));
     uint32_t missed=0;
     // Preserve the legacy immediate AUTO refresh after a setpoint change.
@@ -197,6 +198,9 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
     if(!_backend->Read(now,sample)) return;
     // Legacy polling AUTO schedules from the last actual reading; the worker
     // and TIMER keep their deadline grid. This also avoids early reads after wrap.
+    if((sample.Flags&Hardware::OutputSettling) && MakeHardwareRequest().trigger.mode!=TriggerMode::Auto) {
+        _measurement=sample;return;
+    }
     _trigger.Complete(nowUs,_triggerSettings.mode!=TriggerMode::Auto);
     _manualCompleted=_trigger.Completed();
     // Auto range uses the actual shared measurement; it never changes compliance.
@@ -206,12 +210,18 @@ void SystemClass::ExecuteAtTime(uint32_t now,uint32_t nowUs)
     // A real ADC must retain its first completed sample and use the new range next cycle.
     if(_backend==&_simulator && _triggerSettings.mode==TriggerMode::Auto) {_backend->Apply(MakeHardwareRequest());_backend->Read(now,sample);}
     _measurement=sample;
-    Buffer.AddSample(sample);
+    if(!_sweepHistory) Buffer.AddSample(sample);
 }
 Hardware::Request SystemClass::MakeHardwareRequest() const
 {
     Hardware::Request request;
     request.trigger=_triggerSettings;request.trigger.suspended=_acquisitionIdle;
+    // OFF monitoring and retained sweep history still need fresh live readings.
+    // This never starts a sweep and never appends to preserved sweep results.
+    if(!_outputOn || (_sweepHistory && !IsSweepRunning() && (_acquisitionIdle || _triggerSettings.mode==TriggerMode::Sweep))) {
+        request.trigger.mode=TriggerMode::Auto;request.trigger.suspended=false;
+    }
+    request.offMode=_outputOffState;
     request.nplcProfile=_nplcProfile;
     // Translate the active signed source and unsigned limit to the physical pair.
     // Analog MIN/MAX always receives a signed voltage and a positive current bound.
@@ -227,6 +237,7 @@ Hardware::Request SystemClass::MakeHardwareRequest() const
         request.voltageMode=_sweepSettings.voltageMode;request.output=true;
         request.voltageRange=_sweepVoltageRange;request.currentRange=_sweepCurrentRange;
     }
+    if(!CanEnableOutput()) {request.output=false;request.sweepActive=false;}
     return request;
 }
 
@@ -376,7 +387,10 @@ OutputOffState SystemClass::GetOutputOffState() const
 void SystemClass::SetOutputOffState(OutputOffState state)
 {
     if(IsSweepRunning()) return;
-    _outputOffState = state;
+    if(state!=OutputOffState::Zero && state!=OutputOffState::ZHigh && state!=OutputOffState::RelayOff) return;
+    if(_outputOffState==state) return;
+    _outputOffState = state;_hardwareDirty=true;
+    // OFF mode changes keep the last actual reading until the next ADC sample.
 }
 
 OvpSetting SystemClass::GetOvpSetting() const
@@ -421,14 +435,36 @@ void SystemClass::SetMeasureAutoUnit(bool enabled)
 
 bool SystemClass::GetOutputOn() const
 {
-    return _outputOn && (IsSweepRunning() || (_measurement.Flags&Hardware::OutputOn));
+    return _outputOn;
+}
+
+void SystemClass::BeginBoot() {
+    _bootManager.Begin();SetOutputOn(false);
+}
+void SystemClass::ReportBootCheck(BootManager::Component item,BootManager::Result result) {
+    const bool hadError=_bootManager.HasError();
+    const auto previous=_bootManager.GetResult(item);
+    _bootManager.Report(item,result);
+    if(!hadError && _bootManager.HasError()) LogEvent(EventCode::BootOutputLocked);
+    else if(result==BootManager::Result::Warning && previous!=result) LogEvent(EventCode::BootWarning);
+    if(!CanEnableOutput()) SetOutputOn(false);
 }
 
 void SystemClass::SetOutputOn(bool enabled)
 {
+    if(enabled && !CanEnableOutput()) return;
     if(IsSweepRunning()) {if(!enabled) AbortSweep();return;}
     _outputOn = enabled && _backend!=nullptr;
+    if(_outputOn) {
+        _acquisitionIdle=false;
+        if(_triggerSettings.mode==TriggerMode::Sweep) SetTriggerMode(TriggerMode::Auto);
+    }
+    if(_outputOn) InvalidateLiveMeasurement();
     _hardwareDirty=true;
+    // Publish immediately so OFF followed by ON in one SCPI burst cannot erase
+    // the mandatory OFF transition before the next Execute()/worker iteration.
+    if(_acquisition) _acquisition->Configure(_backend==&_simulator,MakeHardwareRequest(),_simulationSettings);
+    else if(_backend) _backend->Apply(MakeHardwareRequest());
 }
 
 bool SystemClass::GetSimulationEnabled() const
@@ -446,7 +482,7 @@ void SystemClass::SetSimulationEnabled(bool enabled)
     StopTrigger();
     _backend=nullptr;_simulationEnabled=enabled;
     _measurement=Hardware::Measurement();_measurement.Voltage=_measurement.Current=0;
-    if(enabled) {_backend=&_simulator;_outputOn=true;}
+    if(enabled) {_backend=&_simulator;_outputOn=CanEnableOutput();}
     else _measurement.Fault=Hardware::Error::Unavailable;
     _hardwareDirty=true;
     Execute();
@@ -724,9 +760,9 @@ const char* SystemClass::GetOutputOffStateText() const
 {
     switch (_outputOffState)
     {
-        case OutputOffState::ZHigh: return "Z-High";
-        case OutputOffState::Standard: return "Standard";
-        case OutputOffState::Zero: return "Zero";
+        case OutputOffState::ZHigh: return "Z_HIGH";
+        case OutputOffState::RelayOff: return "RELAY_OFF";
+        case OutputOffState::Zero: return "ZERO";
         default: return "--";
     }
 }
@@ -970,6 +1006,8 @@ bool SystemClass::SetSimulationResistance(double ohms) {
 }
 const char* SystemClass::GetBackendText() const {return _simulationEnabled?"SIM":"NO HW";}
 const char* SystemClass::GetHardwareStatusText() const {
+    if(_bootManager.HasError()) return "BOOT ERROR";
+    if(!CanEnableOutput()) return "BOOTING";
     switch(_measurement.Fault) {
         case Hardware::Error::Unavailable:return "NO HARDWARE";
         case Hardware::Error::UnsupportedMode:return "MODE UNSUPPORTED";
@@ -977,6 +1015,14 @@ const char* SystemClass::GetHardwareStatusText() const {
         case Hardware::Error::NumericOverflow:return "NUMERIC ERROR";
         default:break;
     }
+    if(!_outputOn) {
+        switch(_outputOffState) {
+            case OutputOffState::Zero:return "OFF ZERO";
+            case OutputOffState::RelayOff:return "OFF RELAY INT";
+            default:return "OFF Z_HIGH";
+        }
+    }
+    if(_measurement.Flags&Hardware::OutputSettling) return "SETTLING";
     if(_acquisitionStats.queueOverruns || _acquisitionStats.missedDeadlines) return "ACQ OVERRUN";
     if(_measurement.Flags&(Hardware::VoltageOverrange|Hardware::CurrentOverrange)) return "OVERRANGE";
     if(!(_measurement.Flags&Hardware::OutputOn)) return "OUTPUT OFF";
@@ -992,7 +1038,7 @@ bool SystemClass::SetSweepSettings(const SweepSettings& s) {
     _sweepSettings=s;return true;
 }
 bool SystemClass::StartSweep() {
-    if(!_backend || IsSweepRunning() || !SetSweepSettings(_sweepSettings)) return false;
+    if(!CanEnableOutput() || !_backend || IsSweepRunning() || !SetSweepSettings(_sweepSettings)) return false;
     ClearMeasurementBuffer();StopTrigger();_triggerSettings.mode=TriggerMode::Sweep;_acquisitionIdle=true;
     _sweepVoltageRange=GetVoltageRangeMax(_voltageRange);_sweepCurrentRange=GetCurrentRangeMax(_currentRange);
     const float span=fmaxf(fabsf(_sweepSettings.start),fabsf(_sweepSettings.end));
@@ -1010,7 +1056,10 @@ bool SystemClass::StartSweep() {
     }
     _sweepProgress=SweepProgress();_sweepProgress.commandId=++_sweepCommandId;
     _sweepProgress.state=SweepState::Running;_sweepProgress.setpoint=_sweepSettings.start;
-    _sweepHistory=true;_outputOn=true;_hardwareDirty=true;return true;
+    _sweepHistory=true;_outputOn=true;_hardwareDirty=true;
+    InvalidateLiveMeasurement();
+    if(_acquisition) _acquisition->Configure(_backend==&_simulator,MakeHardwareRequest(),_simulationSettings);
+    return true;
 }
 void SystemClass::AbortSweep() {
     if(!IsSweepRunning()) return;
@@ -1022,9 +1071,7 @@ void SystemClass::AbortSweep() {
         }
     }
     _sweepProgress.completed=Buffer.GetCount();_sweepProgress.state=SweepState::Aborted;
-    _outputOn=false;_acquisitionIdle=true;_hardwareDirty=true;
-    if(_acquisition) _acquisition->Configure(_backend==&_simulator,MakeHardwareRequest(),_simulationSettings);
-    else if(_backend) _backend->Apply(MakeHardwareRequest());
+    FinishSweep();
 }
 const char* SystemClass::GetAcquisitionStatusText() const {
     if(!_backend) return "IDLE";
@@ -1033,4 +1080,24 @@ const char* SystemClass::GetAcquisitionStatusText() const {
     if(_triggerSettings.mode==TriggerMode::Auto) return "CONT";
     if(_triggerSettings.mode==TriggerMode::Timer) return _triggerSettings.armed?"RUN":"IDLE";
     return _triggerSettings.issued>_manualCompleted?"RUN":"WAIT";
+}
+
+void SystemClass::InvalidateLiveMeasurement() {
+    _measurement=Hardware::Measurement();
+    _measurement.Flags=Hardware::VoltageInvalid|Hardware::CurrentInvalid;
+    if(_outputOn) _measurement.Flags|=Hardware::OutputOn|Hardware::OutputSettling;
+    if(!_backend) _measurement.Fault=Hardware::Error::Unavailable;
+}
+void SystemClass::FinishSweep() {
+    _outputOn=false;_acquisitionIdle=true;_hardwareDirty=true;
+    // Keep the last measured pair until a fresh OFF reading arrives. OFF is
+    // not a measurement failure; do not manufacture zeros or invalid flags.
+    // Manual source/range/compliance settings were never overwritten by the sweep.
+    // Restore them now while retaining output OFF and the sole history buffer.
+    if(_acquisition) _acquisition->Configure(_backend==&_simulator,MakeHardwareRequest(),_simulationSettings);
+    else if(_backend) _backend->Apply(MakeHardwareRequest());
+}
+bool SystemClass::SetSimulationExternalCurrent(double amps) {
+    if(IsSweepRunning() || !isfinite(amps) || fabs(amps)>GetCurrentRangeMax(GetCurrentRangeAt(CurrentRangeCount-1))) return false;
+    _simulationSettings.externalCurrent=amps;_hardwareDirty=true;return true;
 }

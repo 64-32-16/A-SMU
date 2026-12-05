@@ -24,7 +24,9 @@ public:
         }
         const uint32_t duration=command.sweep.settlingUs+MeasurementTiming::PairTimeUs(command.nplcProfile);
         if(queueFull || uint32_t(nowUs-_since)<duration || !backend.Read(nowMs,sample)) return false;
-        ++_progress.completed;_applied=false;
+        if(sample.Fault==Error::None && !sample.HasValidPair()) return false;
+        if(sample.HasValidPair()) ++_progress.completed;
+        _applied=false;
         if(sample.Fault!=Error::None || _progress.completed==command.sweep.points) {
             _progress.state=sample.Fault==Error::None?SweepState::Complete:SweepState::Error;
             Request off=command;off.output=false;backend.Apply(off);

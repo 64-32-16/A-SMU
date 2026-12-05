@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "Buffer.h"
+#include "BootManager.h"
 #include "SettingsPersistence.h"
 #include "GraphSettings.h"
 #include "NetworkSettings.h"
@@ -61,12 +62,7 @@ enum class SourceMode : uint8_t
     Current
 };
 
-enum class OutputOffState : uint8_t
-{
-    ZHigh,
-    Standard,
-    Zero
-};
+using OutputOffState = Hardware::OutputOffMode;
 
 enum class OvpSetting : uint8_t
 {
@@ -131,6 +127,11 @@ public:
     SystemClass(const SystemClass&)=delete;
     SystemClass& operator=(const SystemClass&)=delete;
 
+    const BootManager& GetBootManager() const {return _bootManager;}
+    bool CanEnableOutput() const {return _bootManager.CanEnableOutput();}
+    void BeginBoot();
+    void ReportBootCheck(BootManager::Component item,BootManager::Result result);
+    void CompleteBoot(uint32_t now) {_bootManager.Complete(now);}
     void Reset();
     // Call after Reset during startup, before enabling an acquisition backend.
     bool BeginPersistentSettings(SettingsStorage& storage) {return _settingsPersistence.Begin(*this,storage);}
@@ -169,6 +170,7 @@ public:
     const Hardware::SimulationSettings& GetSimulationSettings() const {return _simulationSettings;}
     bool SetSimulationLoad(Hardware::LoadType load);
     bool SetSimulationResistance(double ohms);
+    bool SetSimulationExternalCurrent(double amps);
     bool IsVoltageRangeAvailable(VoltageRange range) const;
     bool IsCurrentRangeAvailable(CurrentRange range) const;
     bool SetVoltageRangeAvailable(VoltageRange range,bool enabled);
@@ -300,8 +302,11 @@ private:
     void RecalculateAutoVoltageRange();
     void RecalculateAutoCurrentRange();
     Hardware::Request MakeHardwareRequest() const;
+    void FinishSweep();
+    void InvalidateLiveMeasurement();
 
 private:
+    BootManager _bootManager; // Reset / SCPI *RST must not clear boot errors.
     SettingsPersistence _settingsPersistence;
     CommunicationStatus _communication;
     EventLog _eventLog;

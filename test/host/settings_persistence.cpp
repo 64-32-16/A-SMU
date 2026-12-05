@@ -124,7 +124,7 @@ int main() {
         const float switchedV=mode?copysignf(fabsf(v),i):v;
         const float switchedI=mode?i:copysignf(fabsf(i),v);
         assert(migrated.GetVoltageSetpoint()==switchedV && migrated.GetCurrentSetpoint()==switchedI);
-        assert(migrated.ServicePersistentSettings(0));assert(legacy.bytes[4]==3);
+        assert(migrated.ServicePersistentSettings(0));assert(legacy.bytes[4]==4);
         SystemClass loaded;assert(loaded.BeginPersistentSettings(legacy));
         assert(loaded.GetVoltageSetpoint()==switchedV && loaded.GetCurrentSetpoint()==switchedI);
         assert(!loaded.ServicePersistentSettings(1));
@@ -156,7 +156,15 @@ int main() {
     SystemClass migratedV2;assert(migratedV2.BeginPersistentSettings(v2));
     assert(migratedV2.GetNetworkSettings().dhcp);
     assert(migratedV2.GetVoltageSetpoint()==reboot.GetVoltageSetpoint());
-    assert(migratedV2.ServicePersistentSettings(0) && v2.bytes[4]==3);
+    assert(migratedV2.ServicePersistentSettings(0) && v2.bytes[4]==4);
+    // Legacy Standard had no relay semantics; migrate it to the new Z_HIGH default.
+    MemoryStorage v3=valid;v3.bytes[4]=3;v3.bytes[15]=1;UpdateCrc(v3);
+    SystemClass migratedV3;assert(migratedV3.BeginPersistentSettings(v3));
+    assert(migratedV3.GetOutputOffState()==OutputOffState::ZHigh);
+    assert(migratedV3.ServicePersistentSettings(0) && v3.bytes[4]==4);
+    migratedV3.SetOutputOffState(OutputOffState::RelayOff);assert(migratedV3.ServicePersistentSettings(1));
+    SystemClass relayReload;assert(relayReload.BeginPersistentSettings(v3));
+    assert(relayReload.GetOutputOffState()==OutputOffState::RelayOff);
     MemoryStorage networkStorage;SystemClass network;network.BeginPersistentSettings(networkStorage);
     assert(network.GetNetworkSettings().dhcp);
     network.BeginNetworkEdit();network.SetNetworkDraftDhcp(false);

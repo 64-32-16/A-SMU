@@ -9,7 +9,7 @@ int main() {
     using namespace Hardware;
     SimulationBackend backend;Request r;r.voltage=5;r.compliance=0.02f;r.output=true;
     SimulationSettings settings;Measurement m;
-    auto read=[&]() {backend.Configure(settings);backend.Apply(r);assert(backend.Read(123,m));assert(m.TimeMs==123);};
+    auto read=[&]() {backend.Configure(settings);backend.Apply(r);backend.Read(23,m);assert(backend.Read(123,m));assert(m.TimeMs==123);};
     read();NoisyNear(m.Voltage,5);NoisyNear(m.Current,.005);NoisyNear(m.GetPower(),.025);assert(m.Mode==Regulation::CV);
     settings.resistance=250;read();assert(m.Mode==Regulation::CV);NoisyNear(m.Current,.02);
     settings.resistance=100;read();NoisyNear(m.Voltage,2);NoisyNear(m.Current,.02);NoisyNear(m.GetPower(),.04);assert(m.Mode==Regulation::CC);
@@ -61,7 +61,7 @@ int main() {
     // Noise is bounded per channel, balanced and repeatable within one timestamp.
     r=Request();r.output=true;r.voltage=5;r.compliance=.02f;settings=SimulationSettings();
     double sumU=0,sumI=0,sumCross=0;float minU=6,maxU=0;
-    backend.Configure(settings);backend.Apply(r);
+    backend.Configure(settings);backend.Apply(r);backend.Read(0,m);backend.Read(10,m);
     for(uint32_t t=0;t<10000;++t) {
         backend.Read(t*100,m);Measurement again;backend.Read(t*100,again);
         assert(m.Voltage==again.Voltage && m.Current==again.Current);

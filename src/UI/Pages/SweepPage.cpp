@@ -104,6 +104,9 @@ void SweepPage::Draw() {
     const char* state=p.state==SweepState::Complete?"Complete":p.state==SweepState::Aborted?"Aborted":p.state==SweepState::Error?"Error":_system->GetAcquisitionStatusText();
     snprintf(text,sizeof(text),"%s | %u / %u | Set: %.5g %s",state,p.completed,s.points,p.setpoint,s.voltageMode?"V":"A");
     Text(20,380,_invalid?"Invalid settings / ranges or no backend":text,_invalid?Theme::ErrorRed:Theme::ToolbarText,0,26);
-    const auto& m=_system->GetMeasurement();snprintf(text,sizeof(text),"U: %.5g V   I: %.5g A",m.Voltage,m.Current);Text(20,424,text,Theme::ToolbarText,0,26);
+    const auto& m=_system->GetMeasurement();char u[24],i[24];
+    if(m.HasValidVoltage()) snprintf(u,sizeof(u),"%.5g V",m.Voltage);else snprintf(u,sizeof(u),"---");
+    if(m.HasValidCurrent()) snprintf(i,sizeof(i),"%.5g A",m.Current);else snprintf(i,sizeof(i),"---");
+    snprintf(text,sizeof(text),"U: %s   I: %s",u,i);Text(20,424,text,Theme::ToolbarText,0,28);
     Panel::Draw();
 }

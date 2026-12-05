@@ -4,7 +4,7 @@
 #include <math.h>
 namespace {
 constexpr uint32_t Magic=0x554D5341; // ASMU, little endian
-constexpr uint16_t Version=3;
+constexpr uint16_t Version=4;
 void Put16(uint8_t* p,uint16_t v) {p[0]=v;p[1]=v>>8;}
 void Put32(uint8_t* p,uint32_t v) {for(unsigned i=0;i<4;++i) p[i]=v>>(8*i);}
 uint16_t Get16(const uint8_t* p) {return uint16_t(p[0])|uint16_t(p[1])<<8;}
@@ -47,7 +47,7 @@ public:
         if(Get32(p)!=Magic || version<1 || version>Version || Get16(p+6)!=size ||
            Get32(p+size-4)!=Crc(p,size-4)) return false;
         NetworkSettings network;
-        if(version==Version) {
+        if(version>=3) {
             if(p[44]>1 || p[57] || p[58] || p[59]) return false;
             network.dhcp=p[44]!=0;memcpy(network.ip,p+45,4);
             memcpy(network.mask,p+49,4);memcpy(network.gateway,p+53,4);
@@ -75,7 +75,7 @@ public:
         s._networkSettings=network;s._networkDraft=network;
         s._measureMode=static_cast<MeasureMode>(p[8]);s._voltageRangeMode=vm;s._voltageRange=vr;
         s._currentRangeMode=im;s._currentRange=ir;s._resistanceRange=static_cast<ResistanceRange>(p[13]);
-        s._sourceMode=static_cast<SourceMode>(p[14]);s._outputOffState=static_cast<OutputOffState>(p[15]);
+        s._sourceMode=static_cast<SourceMode>(p[14]);s._outputOffState=version<4 && p[15]==1?OutputOffState::ZHigh:static_cast<OutputOffState>(p[15]);
         s._nplcProfile=p[16];s._uiSettings.keyClick=p[17]!=0;s._uiSettings.backlightPercent=p[18];
         s._uiSettings.dimmerMinutes=Get16(p+20);
         // V1: retain the pair that was active in the saved source mode.

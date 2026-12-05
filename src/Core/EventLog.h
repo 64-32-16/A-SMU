@@ -7,12 +7,14 @@ enum class EventCode : int16_t {
     None=0, Started=1, NetworkReady=2, ClientConnected=3, ClientDisconnected=4,
     IpAssigned=5, NetworkApplied=6, LinkOn=7, LinkOff=8,
     AcquisitionFailed=101, SettingsFailed=102, NetworkFailed=103,
-    NetworkStartTimeout=104, NetworkRuntimeTimeout=105,
+    NetworkStartTimeout=104, NetworkRuntimeTimeout=105, BootOutputLocked=106, BootWarning=107,
     UndefinedHeader=-113, SettingsConflict=-221, DataOutOfRange=-222
 };
 struct EventDefinition {EventSeverity severity;const char* text;};
 inline EventDefinition GetEventDefinition(EventCode code) {
     switch(code) {
+        case EventCode::BootOutputLocked:return {EventSeverity::Error,"Boot ERROR: output locked until restart"};
+        case EventCode::BootWarning:return {EventSeverity::Warning,"Boot WARNING: check startup results"};
         case EventCode::None:return {EventSeverity::Info,"No error"};
         case EventCode::Started:return {EventSeverity::Info,"System started"};
         case EventCode::NetworkReady:return {EventSeverity::Info,"SCPI server ready"};

@@ -149,7 +149,7 @@ Zeitpunkt des Messdatensatzes; er ist keine Aussage über den jetzigen
 Ausgangszustand oder darüber, ob ein Compliance-Limit erreicht wurde.
 
 Bei einem ungültigen oder fehlenden Datensatz liefern die `MEAS`-Abfragen
-`NAN` und `READ?` zum Beispiel `NAN,NAN,8`. Das erzeugt keinen weiteren
+`NAN` und `READ?` zum Beispiel `NAN,NAN,56`. Das erzeugt keinen weiteren
 SCPI-Fehler. Bei einer Bereichsüberschreitung bleiben die gemessenen Zahlen
 in der Antwort; das entsprechende Statusbit wird gesetzt.
 
@@ -326,3 +326,30 @@ Der Pico-Build ist erfolgreich: RAM 153232 / 262144 Byte, Flash 248200 /
 2093056 Byte. Die neue Firmware wurde noch nicht auf den Prototype geladen.
 Beim ersten Start nach dem Upload wird ein gespeichertes Stromlimit von
 0,1 A bei manuellem ±1-mA-Bereich auf 0 A normalisiert.
+
+
+## Ausgangsmodi und Sweep-Rueckkehr - 04.12.2026
+
+- `OUTP:OFF:MODE?` meldet `ZERO`, `Z_HIGH` oder `RELAY_OFF`.
+- `OUTP:OFF:MODE ZERO|Z_HIGH|RELAY_OFF` setzt den unabhaengigen OFF-Modus.
+  Waehrend eines laufenden Sweeps ist die Aenderung gesperrt.
+- `OUTP ON` nach einem Sweep aktiviert die gespeicherten manuellen Sollwerte,
+  Bereiche und Compliance, mit definierter Einschwingphase. Kein neuer Sweep.
+  `OUTP?` meldet den angeforderten ON/OFF-Zustand; READ-Status zeigt die
+  Messgueltigkeit und das Einschwingen.
+- Alle OFF-Modi liefern weiterhin Spannungs- und Strommesswerte. Z_HIGH
+  misst die Spannung am Ausgang und den Strom der hochohmigen Endstufe.
+  RELAY_OFF schaltet auf interne Sense-Messung: interne Restspannung und
+  Ausgangsstrom (im idealen Modell 0 A). OFF allein erzeugt niemals NAN.
+- GUI, READ und MEAS verwenden die Live-Messung. Sweep-Diagramme und Statistiken
+  verwenden die unveraenderte Historie bis CLEAR oder erneutem Sweep-Start.
+- `SIM:EXT:CURR <Ampere>` / `SIM:EXT:CURR?` konfigurieren einen idealen externen
+  Einspeisestrom parallel zur Simulationslast (positiv in den Ausgang).
+  Default 0, maximal +/- groesster physischer Strombereich (aktuell 1 A).
+  Beispiel: bei 1 kOhm und `SIM:EXT:CURR 0.001` misst ZERO 0 V / -1 mA;
+  Z_HIGH misst 1 V / 0 A. Der Wert wird nicht im EEPROM gespeichert.
+
+Die neuen Statusbits ergaenzen die bisherigen Bits. Bei teilgueltigen Daten
+bleibt der gueltige Kanal numerisch. Diese Fehlerbits werden nicht allein
+durch OUTPUT OFF gesetzt. Beispielsweise liefert Z_HIGH mit 1 V externer
+Spannung im idealen Modell `1,0,0`.

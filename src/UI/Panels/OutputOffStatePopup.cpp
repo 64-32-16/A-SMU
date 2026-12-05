@@ -31,19 +31,19 @@ OutputOffStatePopup::OutputOffStatePopup()
     _highZButton.SetFont(Theme::FontButton);
     ApplyDialogButtonTheme(_highZButton);
     _highZButton.SetTextOptions(OPT_CENTER);
-    _highZButton.SetText("Z-High");
+    _highZButton.SetText("Z_HIGH");
     _highZButton.SetOnClick(OnOptionClick);
 
     _normalButton.SetFont(Theme::FontButton);
     ApplyDialogButtonTheme(_normalButton);
     _normalButton.SetTextOptions(OPT_CENTER);
-    _normalButton.SetText("Standard");
+    _normalButton.SetText("RELAY_OFF");
     _normalButton.SetOnClick(OnOptionClick);
 
     _zeroButton.SetFont(Theme::FontButton);
     ApplyDialogButtonTheme(_zeroButton);
     _zeroButton.SetTextOptions(OPT_CENTER);
-    _zeroButton.SetText("Zero");
+    _zeroButton.SetText("ZERO");
     _zeroButton.SetOnClick(OnOptionClick);
 
     _cancelButton.SetFont(Theme::FontButton);
@@ -136,7 +136,7 @@ void OutputOffStatePopup::UpdateLayout()
     const int16_t x = GetWindowX();
     const int16_t y = GetWindowY();
     const int16_t w = GetWindowWidth();
-    const int16_t buttonW = 130;
+    const int16_t buttonW = 160;
     const int16_t buttonH = 56;
     const int16_t gap = 14;
     const int16_t rowWidth = (buttonW * 3) + (gap * 2);
@@ -159,7 +159,7 @@ Button* OutputOffStatePopup::GetSelectedButton() const
     switch (_system->GetOutputOffState())
     {
         case OutputOffState::ZHigh: return const_cast<Button*>(&_highZButton);
-        case OutputOffState::Standard: return const_cast<Button*>(&_normalButton);
+        case OutputOffState::RelayOff: return const_cast<Button*>(&_normalButton);
         case OutputOffState::Zero: return const_cast<Button*>(&_zeroButton);
         default: return nullptr;
     }
@@ -221,7 +221,7 @@ void OutputOffStatePopup::HandleOptionClick(Button* sender)
     }
     else if (sender == &_normalButton)
     {
-        _system->SetOutputOffState(OutputOffState::Standard);
+        _system->SetOutputOffState(OutputOffState::RelayOff);
     }
     else if (sender == &_zeroButton)
     {

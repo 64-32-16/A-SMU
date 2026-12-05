@@ -1,5 +1,152 @@
 # A-SMU System Rules
 
+## BootManager und Startbildschirm - 04.12.2026
+
+Der Startbildschirm wird als native EVE-Vektorgrafik mit Text, Flaechen,
+Statussymbolen und Fortschrittsbalken gezeichnet, nicht als Bitmap. Die
+Gestaltung verwendet nach Nutzerkorrektur den HOME-Stil: schwarzer Hintergrund,
+gemeinsamer petrolfarbener Kopf (MenuPageStyle::TitleFrame), gruene/blaue
+Akzente aus Theme, Schrift 28 und 36 Pixel Zeilenabstand. Das Logo verwendet
+den nativen Font 31; keine unzugeordneten erweiterten Font-Handles beim Boot.
+Alle Grafikoperationen laufen ueber GDClass auf Core 0.
+
+SystemClass besitzt den BootManager als einzige Quelle fuer Boot-Ergebnisse.
+BootManager.h enthaelt die feste Komponentenliste und Zustandsauswertung;
+BootManager::Draw in UI/BootScreen.cpp zeichnet diese Ergebnisse ohne eigene
+GUI-Zustandskopie. Kuenftige Komponentenpruefungen melden ihr Ergebnis ueber
+SystemClass::ReportBootCheck(Component, Result).
+
+- BeginBoot aktiviert die Startsperre vor der Hardwareinitialisierung und
+  schaltet einen eventuell aktiven Ausgang aus. OUTPUT ON und Sweep-Start
+  sind bis CompleteBoot gesperrt. BeginBoot ist keine Fehlerquittierung.
+- Result unterscheidet Pending, Running, Ok, NotChecked, Warning und Error.
+  Der Gesamtstatus ist NotStarted, Starting, Ready, Warning oder Error;
+  Error hat Vorrang. NotStarted dient isolierten System-/Host-Instanzen;
+  der Firmware-Einstieg ruft immer zuerst BeginBoot auf.
+- ERROR verriegelt OUTPUT ON bis zum Neustart. Ein neu gemeldeter Fehler
+  schaltet sofort ab und bricht einen laufenden Sweep ab, ohne seine Daten
+  zu loeschen. Reset, Backend-Wechsel, erneutes BeginBoot, spaetere OK-Meldungen
+  und das Loeschen des Ereignisprotokolls heben diese Sperre nicht auf.
+- WARNING sperrt den Ausgang nach abgeschlossenem Boot nicht. Noch nicht
+  implementierte Pruefungen werden NICHT GEPRUEFT statt OK angezeigt und
+  erzeugen ebenfalls den Gesamtstatus Warning.
+- SetOutputOn, StartSweep, Simulationsaktivierung und die Erstellung des
+  Hardware-Requests beachten dieselbe Sperre. SCPI OUTP ON meldet bei Sperre
+  -221 (Settings conflict). Die GUI zeigt bei Fehler dauerhaft BOOT ERROR
+  im Hardwarestatus. Boot-Fehler und explizite Warnungen werden protokolliert.
+
+Aktuell werden Displayinitialisierung (EVE), Core-1-Messwerterfassung,
+Einstellungsspeicher und Netzwerkinitialisierung ausgewertet. Fehler bei
+Display oder Core-1-Start sind ERROR; Netzwerk- und Speicherprobleme WARNING.
+Ein OK bestaetigt nur diesen Initialisierungsschritt, keinen umfassenden
+Komponentenselbsttest; Netzwerk-OK garantiert weder Link noch DHCP-Adresse.
+Temperatursensoren, Luefter und eine umfassende SPI-/I2C-Pruefung sind noch
+nicht implementiert. Es werden keine fiktiven OK-Ergebnisse oder eine
+angebliche Luefteransteuerung angezeigt.
+
+CompleteBoot laesst den Ausgang AUS. Die bisherige automatische Aktivierung
+der Simulation beim Firmwarestart entfaellt. Ergebnisse bleiben fuer 2500 ms
+sichtbar; danach erscheint die Hauptansicht, auch zur Diagnose bei ERROR.
+Waehrend des Startbildschirms werden GUI-Beruehrungen und SCPI-Befehle nicht
+verarbeitet. Netzwerk und Messwerterfassung laufen im normalen Loop weiter.
+Der Fortschritt zaehlt abgeschlossene/pruefungslose Schritte. Nutzerwunsch:
+Jedes der sieben Ergebnisse bleibt vor dem naechsten Schritt eine Sekunde
+sichtbar (BootManager::CheckDisplayMs=1000), auch NICHT GEPRUEFT. Danach
+bleibt die Gesamtauswertung wie bisher 2500 ms sichtbar. Die Startsequenz
+verlaengert sich damit um rund sieben Sekunden. ShowBootResult aktualisiert
+das Display, bedient Messwerterfassung und Netzwerk/Watchdog und gibt mit
+kurzen delay(1)-Schritten USB/Interrupts Zeit; keine einsekundige SPI-Sperre.
+OUTPUT bleibt waehrenddessen gesperrt. Die abschliessende Ergebnisanzeige
+im normalen Loop bleibt nichtblockierend.
+
+Host-Test run_boot_manager.cmd prueft Start-/Fehlersperre, WARNING, SCPI,
+Reset-/Backend-Umgehungsversuche, Fehler waehrend eines Core-1-Sweeps,
+Erhalt der Historie, Zeitueberlauf und Zeichenbereich/Statustexte des Screens.
+Reale analoge Komponentenpruefungen und Hardwaresequenzen bleiben Aufgaben
+der spaeteren Inbetriebnahme.
+
+
+## Ausgangszustaende und Sweep-Rueckkehr - Korrektur 04.12.2026
+
+OUTPUT OFF ist nicht MEASUREMENT OFF. Diese Nutzerkorrektur ersetzt die
+vorherige Deaktivierung von Messkanaelen in Z_HIGH und RELAY_OFF sowie die
+aelteren abweichenden Beschreibungen weiter unten. Output ON/OFF, der
+OFF-Modus (Default Z_HIGH), SOURCE/Compliance und gemessene Istwerte werden
+unabhaengig verwaltet.
+
+| Modus | Endstufe | K5 | Sense | U/I-Messung |
+| --- | --- | --- | --- | --- |
+| ON | Aktiv | Geschlossen | Ausgang | Aktiv |
+| ZERO | Aktiv auf 0 V geregelt | Geschlossen | Ausgang | Aktiv |
+| Z_HIGH | Hochohmig, PI reset/deaktiviert | Geschlossen | Ausgang | Aktiv |
+| RELAY_OFF | Hochohmig, PI reset/deaktiviert | Offen | Intern | Aktiv |
+
+Die Sequenz liegt in Hardware::OutputController und der gemeinsamen Backend-
+Basisklasse. SensePath bezeichnet den Messpunkt und behauptet keine konkrete
+Schaltstellung eines noch nicht in Betrieb genommenen Sense-Relais. ON
+schliesst K5 unter High-Z, initialisiert PI, hebt High-Z auf und faehrt den
+aktuellen SOURCE-Sollwert an. Modellzeiten: 5 ms Relaiseinschwingen (nur nach
+RELAY_OFF), 5 ms Rampe und 5 ms Messeinschwingen. Umschaltreihenfolge und
+Zeiten der realen Hardware sind bei der Inbetriebnahme zu validieren.
+Reale Treiber implementieren ApplyOutputSignals/ReadElectrical; hier wird
+keine konkrete GPIO-/ADC-/DAC-Ansteuerung vorweggenommen.
+
+Die Simulation verwaltet den internen Spannungsknoten getrennt von SOURCE
+und Messrauschen. Bei offenem K5 klingt seine zuletzt berechnete Spannung
+mit einer rein illustrativen Zeitkonstante von 20 ms ab. Interne Messung
+liest diese Restspannung; Strom ist mangels geschlossenem Ausgangspfad 0 A.
+Externe Einspeisung und SOURCE-Aenderungen beeinflussen den abgetrennten
+Knoten nicht. Ein anfangs entladener Knoten liefert 0 V; nach ON kann eine
+Restspannung sichtbar sein. Die Zeitkonstante ist keine Hardwareannahme.
+
+SimulationSettings.externalCurrent ist ein idealer parallel zur Testlast
+in den Ausgang eingespeister Strom (Default 0 A). ZERO misst dessen negatives
+Vorzeichen; an einem Widerstand ergibt Z_HIGH I_ext*R als Spannung und 0 A
+Ausgangsstrom. Beispiel: 1 mA extern an 1 kOhm ergibt in Z_HIGH 1 V / 0 A.
+Ein offener externer Knoten mit nicht-null eingespeistem Strom hat keinen
+statischen Arbeitspunkt; das Modell meldet dann einen Konfigurationsfehler.
+Einstellbar ueber SIM:EXT:CURR; keine neue persistente Einstellung.
+
+Kein OFF-Modus setzt die Anzeige kuenstlich auf null oder ---. Bis zur
+naechsten echten Messung bleibt der letzte Datensatz sichtbar. --- / NAN
+bleiben fuer tatsaechlich ungueltige/fehlende Daten und ON-Einschwingen
+reserviert, nicht fuer OFF. Alle stabilen OFF-Modi liefern gueltige U/I-Paare.
+Datensaetze bleiben 16 Byte gross; die Historie speichert nur gueltige Paare.
+
+SOURCE und Compliance bleiben in allen OFF-Modi sichtbar und editierbar.
+Die GUI liest Sollwerte, Ausgangsstatus und Istwerte getrennt aus SystemClass.
+GUI und SCPI verwenden dieselbe zentrale HAL-Zustandslogik.
+
+Idealisierte Anzeige bei SOURCE = 5 V, Compliance = 100 mA und passiver
+Last = 1 kOhm, ohne externe Einspeisung und ohne Messrauschen:
+
+| Anzeige | ON | OFF ZERO | OFF Z_HIGH | OFF RELAY |
+| --- | --- | --- | --- | --- |
+| MEASURE VOLTAGE | 5.00000 V | 0.00000 V | 0.00000 V | Interne Restspannung |
+| MEASURE CURRENT | 5.00000 mA | 0.00000 mA | 0.00000 mA | 0.00000 mA |
+| SOURCE | 5.000 V | 5.000 V | 5.000 V | 5.000 V |
+| COMPLIANCE | 100 mA | 100 mA | 100 mA | 100 mA |
+
+Bei entladenem internen Knoten zeigt OFF RELAY ebenfalls 0.00000 V.
+Diese Nullwerte entstehen aus dem elektrischen Modell, nicht aus einer
+Anzeigeersetzung aufgrund von OUTPUT OFF.
+Nach Sweep-Ende werden die manuellen SOURCE- und Compliance-Einstellungen
+von vor dem Sweep wiederhergestellt, ohne den Ausgang erneut zu aktivieren.
+
+
+Sweep-Ende/Abort schaltet im konfigurierten OFF-Modus ab. Manuelle Sollwerte,
+Bereiche und Compliance bleiben erhalten und sind danach wieder editierbar.
+Die eine Sweep-Historie bleibt inklusive Diagrammen und Statistiken bis CLEAR
+oder einem neuen Sweep erhalten, auch nach erneutem OUTPUT ON. Live-Werte
+laufen weiter, werden aber nicht an den abgeschlossenen Sweep angehaengt.
+OUTPUT ON verwendet die aktuell editierten Werte, verlaesst den wartenden
+SWEEP-Triggermodus zugunsten AUTO und startet keinen Sweep. Schnelles OFF/ON
+wird sofort an die bestehende, OFF-latchende Worker-Mailbox uebergeben.
+
+EEPROM-Format V4 erhaelt bisherige Settings; der vormals funktionslose Modus
+Standard aus V1-V3 wird auf Z_HIGH migriert. V4 speichert RELAY_OFF explizit.
+
+
 ## HOME-Range und Button-Schrift - 03.12.2026
 
 HOME zeigt bei Spannungs- und Strombereichen in Quelle und Messung
@@ -302,7 +449,7 @@ I_MON: U6 OPA4192ID, Eingangspuffer fÃ¼r IMâˆ’ und IM+, anschlieÃŸender 
 - Umschaltung Ã¼ber U2 HE3621A6012 und `V_RANGE_1_EN`. Die Zuordnung des logischen Pegels zum Bereich wird vor dem realen Hardwaretreiber anhand der Relaiskontaktbelegung festgelegt.
 - V_MON-VerstÃ¤rker: U154/U155 OPA192ID, U156 OPA2192ID.
 - `OUTPUT_EN` steuert die FORCE-Ausgangstrennung (K5 G2RL-2 DC12); `REMOTE_EN` die Sense-Umschaltung (U73 G6S-2F DC12).
-- Output-OFF/Z-HIGH verlangt FORCE getrennt und externe SENSE-AnschlÃ¼sse abgewÃ¤hlt. `ZERO` ist dagegen ein aktiver Regelzustand. Der Hardware-Layer muss diese ZustÃ¤nde unterscheiden.
+- Korrektur 04.12.2026: Z_HIGH laesst K5 geschlossen und misst am Ausgang. Nur RELAY_OFF oeffnet K5 und waehlt interne Sense-Messung. U/I-Messung bleibt in allen OFF-Modi aktiv; ZERO regelt aktiv auf 0 V. Siehe Zustandstabelle am Dokumentanfang.
 
 ### Regelung und drei PI-Konfigurationen (Blatt 2 / 3 / 9)
 
@@ -562,7 +709,7 @@ Grafik-Frame-Steuerung: GDClass.BeginFrame prueft den EVE-Coprozessorstatus, bev
 Diese Festlegung ersetzt die frÃ¼here sinusfÃ¶rmige Demo-Simulation.
 
 - `Core/Hardware/HardwareBackend.h` definiert `Hardware::Backend` mit `Apply(Request)` und `Read(now, Measurement&)`. Request enthÃ¤lt Spannungssollwert, Betrag der Strom-Compliance, Spannungs-/Strommessbereich, Ausgangsanforderung und Betriebsart. Ein spÃ¤terer ADC-Treiber darf `false` liefern, solange noch kein vollstÃ¤ndiger Datensatz vorliegt. Der Zeitparameter lÃ¤sst auch zustandsbehaftete dynamische Modelle zu.
-- `SimulationBackend` berechnet idealen Spannungsbetrieb mit RESISTOR/OPEN/SHORT. CV: U=Sollwert, I=U/R. Bei Ãœberschreitung der Compliance: symmetrisch begrenzter Strom und U=IÂ·R. OPEN: I=0; SHORT: U=0 und Strom mit Vorzeichen des Sollwerts bis zur Compliance. Bei Sollwert null flieÃŸt auch im Kurzschluss kein Strom. OUTPUT OFF liefert ohne externe Quelle U=I=0. Keine kÃ¼nstliche Welligkeit und kein Ersatzwert fÃ¼r einen Null-Sollwert.
+- `SimulationBackend` berechnet idealen Spannungsbetrieb mit RESISTOR/OPEN/SHORT. CV: U=Sollwert, I=U/R. Bei Ãœberschreitung der Compliance: symmetrisch begrenzter Strom und U=IÂ·R. OPEN: I=0; SHORT: U=0 und Strom mit Vorzeichen des Sollwerts bis zur Compliance. Bei Sollwert null flieÃŸt auch im Kurzschluss kein Strom. Korrigiert am 04.12.2026: ZERO/Z_HIGH liefern bei passiver Last ohne externe Quelle U=I=0; RELAY_OFF misst die interne Restspannung bei I=0. Keine kÃ¼nstliche Welligkeit und kein Ersatzwert fÃ¼r einen Null-Sollwert.
 - `Hardware::Measurement` ist gleichzeitig `BufferSample`: Zeitstempel, U/I/P/R, WiderstandsgÃ¼ltigkeit, CV/CC/OFF, tatsÃ¤chlicher Ausgangsstatus, getrennte Spannungs-/Strom-Overrange-Bits und Fehlercode. Die Statusbytes nutzen bisheriges Alignment-Padding; ein Sample bleibt 24 Byte groÃŸ. Leistung und Widerstand entstehen im Hardware-Layer.
 - SystemClass besitzt Backend, SimulationSettings und den aktuellen gemeinsamen Messdatensatz. MainPage liest diesen Datensatz; der Ringpuffer Ã¼bernimmt ihn unverÃ¤ndert fÃ¼r Graph, Histogramm, Statistik und Reading Table. Die noch vorhandenen einzelnen Messwert-Setter dienen nur der alten Host-Test-Injektion; Produktions-Erfassung erfolgt atomar Ã¼ber das Backend.
 - Erfassung alle 100 ms; Ã„nderungen an Last, Sollwert, Compliance, Ausgang oder Bereichen lÃ¶sen im nÃ¤chsten Execute-Aufruf eine sofortige Aktualisierung aus. Fehlerhafte Backend-Samples bleiben mit Fehlerstatus im Puffer; Graph/Histogramm/Statistik Ã¼berspringen sie und Reading Table zeigt Striche. Ohne Backend werden keine Messpunkte erfunden.
@@ -575,7 +722,7 @@ Diese Festlegung ersetzt die frÃ¼here sinusfÃ¶rmige Demo-Simulation.
 
 
 ### Simulationsrauschen â€“ 22.11.2026
-Die Simulation enthÃ¤lt jetzt gleichverteiltes relatives Messrauschen von Â±0,01 % fÃ¼r Spannung und Strom mit getrennten Pseudozufallsfolgen. Es wird nach dem idealen Last-/Compliance-Modell aufgebracht; CV/CC wird weiterhin vom idealen Modell bestimmt. Die gemessenen Werte kÃ¶nnen deshalb geringfÃ¼gig Ã¼ber Sollwert oder Compliance liegen. Leistung und Widerstand werden aus den verrauschten U/I-Werten berechnet; OVERRANGE bezieht sich ebenfalls auf die verrauschten Messwerte. Nullwerte bleiben null (auch OPEN-Strom, SHORT-Spannung und OUTPUT OFF).
+Die Simulation enthÃ¤lt jetzt gleichverteiltes relatives Messrauschen von Â±0,01 % fÃ¼r Spannung und Strom mit getrennten Pseudozufallsfolgen. Es wird nach dem idealen Last-/Compliance-Modell aufgebracht; CV/CC wird weiterhin vom idealen Modell bestimmt. Die gemessenen Werte kÃ¶nnen deshalb geringfÃ¼gig Ã¼ber Sollwert oder Compliance liegen. Leistung und Widerstand werden aus den verrauschten U/I-Werten berechnet; OVERRANGE bezieht sich ebenfalls auf die verrauschten Messwerte. Elektrische Nullwerte bleiben null (zum Beispiel OPEN-Strom und SHORT-Spannung). OUTPUT OFF erzwingt keine Nullwerte; es gilt das jeweilige OFF-Modell am Dokumentanfang.
 
 Die Rauschwerte werden aus Zeitstempel und Kanal abgeleitet: Wiederholte Reads desselben Zeitpunkts bei AUTO-Range liefern identisches Rauschen. Kein zusÃ¤tzlicher Rauschpuffer oder Zufallsgeneratorzustand; die Messkadenz bleibt unverÃ¤ndert. Gemeinsamer Messdatensatz fÃ¼r Anzeige und Auswertungen. Â±0,01 % bezeichnet die Amplitudengrenze relativ zum Messwert, nicht zum Messbereich und nicht den RMS-Wert.
 

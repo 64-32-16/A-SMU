@@ -261,11 +261,13 @@ void CurrentSourcePanel::UpdateTexts()
     char valueText[32];
     char unitText[16];
 
-    DisplayFormat::FormatFixedValue(DisplayQuantity::Current, _system->GetCurrent(),
-                                    _measFormatState,
-                                    true,
-                                    valueText, sizeof(valueText), unitText, sizeof(unitText));
-    snprintf(_readingTextBuffer, sizeof(_readingTextBuffer), "%s %s", valueText, unitText);
+    if(_system->GetMeasurement().HasValidCurrent()) {
+        DisplayFormat::FormatFixedValue(DisplayQuantity::Current, _system->GetCurrent(),
+                                        _measFormatState,
+                                        true,
+                                        valueText, sizeof(valueText), unitText, sizeof(unitText));
+        snprintf(_readingTextBuffer, sizeof(_readingTextBuffer), "%s %s", valueText, unitText);
+    } else snprintf(_readingTextBuffer,sizeof(_readingTextBuffer),"---");
 
     DisplayFormat::FormatValue(DisplayQuantity::Current, _system->IsSweepRunning()?_system->GetSweepProgress().setpoint:_system->GetCurrentSourceValue(),
                                _sourceFormatState,

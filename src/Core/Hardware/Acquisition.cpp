@@ -2,10 +2,10 @@
 namespace Hardware {
 bool SameRequest(const Request& a,const Request& b) {
     return a.sweepActive==b.sweepActive && a.sweepId==b.sweepId && SameSweep(a.sweep,b.sweep) && SameTrigger(a.trigger,b.trigger) && a.nplcProfile==b.nplcProfile && a.voltage==b.voltage && a.compliance==b.compliance &&
-        a.voltageRange==b.voltageRange && a.currentRange==b.currentRange && a.output==b.output && a.voltageMode==b.voltageMode;
+        a.voltageRange==b.voltageRange && a.currentRange==b.currentRange && a.offMode==b.offMode && a.output==b.output && a.voltageMode==b.voltageMode;
 }
 bool SameSimulation(const SimulationSettings& a,const SimulationSettings& b) {
-    return a.load==b.load && a.resistance==b.resistance && a.voltageRanges==b.voltageRanges && a.currentRanges==b.currentRanges;
+    return a.load==b.load && a.resistance==b.resistance && a.externalCurrent==b.externalCurrent && a.voltageRanges==b.voltageRanges && a.currentRanges==b.currentRanges;
 }
 static void AddSaturating(uint32_t& value,uint32_t add) {value=UINT32_MAX-value<add?UINT32_MAX:value+add;}
 bool AcquisitionCore::Configure(bool enabled,const Request& request,const SimulationSettings& settings,uint32_t nowUs) {
@@ -28,10 +28,15 @@ void AcquisitionCore::Tick(uint32_t nowMs,uint32_t nowUs) {
 }
 bool AcquisitionCore::Produce(uint32_t nowMs,uint32_t nowUs,Measurement& sample,uint32_t& missed,bool queueFull) {
     if(!_enabled) return false;
+    _backend.Service(nowMs);
     if(_request.sweepActive) return _sweep.Step(_backend,_request,nowMs,nowUs,sample,queueFull);
     _trigger.Configure(_request.trigger,nowUs,MeasurementTiming::PairTimeUs(_request.nplcProfile));
     if(!_trigger.Due(nowUs,missed) || !_backend.Read(nowMs,sample)) return false;
-    _trigger.Complete(nowUs);return true;
+    // AUTO may publish an invalid status record at its normal cadence. Manual
+    // and timer requests remain pending until settling yields a valid reading.
+    if((sample.Flags&OutputSettling) && _request.trigger.mode!=TriggerMode::Auto) return false;
+    _trigger.Complete(nowUs);
+    return true;
 }
 void AcquisitionCore::Publish(const Measurement& sample,uint32_t missed) {
     AddSaturating(_stats.missedDeadlines,missed);

@@ -30,6 +30,9 @@ void BufferClass::AddSample(uint32_t timeMs, float voltage, float current)
 
 void BufferClass::AddSample(const BufferSample& sample)
 {
+    // The single history stores complete valid U/I pairs only. All stable OFF
+    // modes also measure; reject genuine errors and transient invalid readings.
+    if(!sample.HasValidPair()) return;
     _statisticsValid=0;
     if(_totalSamples==0) _startTimeMs=sample.TimeMs;
     ++_totalSamples;

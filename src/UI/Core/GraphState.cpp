@@ -80,8 +80,8 @@ bool GraphState::Value(const BufferSample& s, Quantity q, double& value)
 {
     if(s.Fault!=Hardware::Error::None) return false;
     switch(q) {
-    case Voltage: value=s.Voltage; break;
-    case Current: value=s.Current; break;
+    case Voltage: if(!s.HasValidVoltage()) return false; value=s.Voltage; break;
+    case Current: if(!s.HasValidCurrent()) return false; value=s.Current; break;
     case Power: value=s.GetPower(); break;
     case Resistance: if(!s.HasValidResistance()) return false; value=s.GetResistance(); break;
     }

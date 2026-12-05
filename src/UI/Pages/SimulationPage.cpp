@@ -91,11 +91,10 @@ void SimulationPage::Draw() {
     }
     Text(784,RowY(0)+24,_system->GetBackendText(),Theme::FocusYellow,28,OPT_RIGHTX|OPT_CENTERY);
     const auto& m=_system->GetMeasurement();char u[32],i[32],p[32],text[128];
-    if(m.Fault==Hardware::Error::None) {
-        GraphState::FormatValue(m.Voltage,"V",u,sizeof(u),5);GraphState::FormatValue(m.Current,"A",i,sizeof(i),5);
-        GraphState::FormatValue(m.GetPower(),"W",p,sizeof(p),5);
-        snprintf(text,sizeof(text),"U: %s    I: %s    P: %s",u,i,p);
-    } else snprintf(text,sizeof(text),"U: --    I: --    P: --");
+    if(m.HasValidVoltage()) GraphState::FormatValue(m.Voltage,"V",u,sizeof(u),5);else snprintf(u,sizeof(u),"---");
+    if(m.HasValidCurrent()) GraphState::FormatValue(m.Current,"A",i,sizeof(i),5);else snprintf(i,sizeof(i),"---");
+    if(m.HasValidPair()) GraphState::FormatValue(m.GetPower(),"W",p,sizeof(p),5);else snprintf(p,sizeof(p),"---");
+    snprintf(text,sizeof(text),"U: %s    I: %s    P: %s",u,i,p);
     Text(16,403,text,Theme::ValueGreen,28);
     snprintf(text,sizeof(text),"OUTPUT %s | %s | %s",(m.Flags&Hardware::OutputOn)?"ON":"OFF",
         m.Mode==Hardware::Regulation::CC?"CC":m.Mode==Hardware::Regulation::CV?"CV":"--",_system->GetHardwareStatusText());

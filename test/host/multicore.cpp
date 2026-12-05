@@ -22,7 +22,11 @@ int main() {
     }
     assert(acquisition.Stats().queueOverruns==5);
     Measurement sample;unsigned count=0;
-    while(acquisition.Read(sample)) {assert(sample.Voltage>0.999f && sample.Voltage<1.001f);++count;}
+    while(acquisition.Read(sample)) {
+        if(sample.HasValidPair()) assert(sample.Voltage>0.999f && sample.Voltage<1.001f);
+        else assert(sample.Flags&OutputSettling);
+        ++count;
+    }
     assert(count==AcquisitionCore::Capacity);
     acquisition.Clear();assert(!acquisition.Read(sample));assert(acquisition.Stats().queueOverruns==0);
     acquisition.Configure(false,request,settings);acquisition.RunOnce();
@@ -44,6 +48,8 @@ int main() {
     acquisition.RunOnce();FakePicoTime::Now()+=period;acquisition.RunOnce();
     assert(acquisition.Read(sample));
 
+    FakePicoTime::Now()+=20000;acquisition.RunOnce();
+    while(acquisition.Read(sample)) {} // finish ON settling before manual-trigger checks
     // Several commands coalesced into one mailbox update remain distinct.
     request.trigger.mode=TriggerMode::Manual;request.trigger.armed=true;++request.trigger.generation;
     acquisition.Configure(true,request,settings);acquisition.RunOnce();assert(!acquisition.Read(sample));

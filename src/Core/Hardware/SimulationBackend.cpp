@@ -31,55 +31,94 @@ double NoiseFactor(uint32_t time,uint32_t salt) {
 }
 }
 
-bool SimulationBackend::Read(uint32_t now,Measurement& result) {
+bool SimulationBackend::ReadElectrical(uint32_t now,Measurement& result) {
     result=Measurement();result.TimeMs=now;
-    const auto& r=_request;
+    auto r=_request;
+    r.voltage=_output.State().source;
+    const double injection=_settings.externalCurrent;
     if(!isfinite(r.voltage) || !isfinite(r.compliance) || r.compliance<0 ||
        !isfinite(r.voltageRange) || r.voltageRange<=0 || !isfinite(r.currentRange) || r.currentRange<=0 ||
-       !isfinite(_settings.resistance) || _settings.resistance<=0 ||
+       !isfinite(injection) || !isfinite(_settings.resistance) || _settings.resistance<=0 ||
        static_cast<unsigned>(_settings.load)>static_cast<unsigned>(LoadType::Diode)) {
         result.Fault=Error::InvalidConfiguration;return true;
     }
-    if(!r.output) return true;
-    double u=r.voltage,i=0;Regulation mode=Regulation::CV;
+    // The internal node is separate from the load beyond K5. A disconnected
+    // high-Z stage retains its last simulated voltage and discharges through
+    // the illustrative internal measurement/bleeder path. External injection
+    // cannot cross an open K5. Re-applying a request must not restart decay.
+    if(_output.State().sensePath==SensePath::Internal) {
+        if(_internalDisconnected) {
+            const uint32_t elapsed=now-_internalTimeMs;
+            _internalVoltage*=exp(-double(elapsed)/InternalDischargeTimeMs);
+        }
+        _internalDisconnected=true;_internalTimeMs=now;
+        result.Voltage=float(_internalVoltage);
+        result.Current=0; // No closed path through the output-current shunt.
+        if(fabs(_internalVoltage)>r.voltageRange) result.Flags|=VoltageOverrange;
+        return true;
+    }
+    _internalDisconnected=false;
+    if(!r.output) {
+        double voltage=0, current=0;
+        if(r.offMode==OutputOffMode::Zero) current=-injection;
+        else if(r.offMode==OutputOffMode::ZHigh) {
+            if(_settings.load==LoadType::Resistor) voltage=injection*_settings.resistance;
+            else if(_settings.load==LoadType::Diode && injection>-DiodeIs) voltage=DiodeVoltage(injection);
+            else if(injection!=0 && _settings.load!=LoadType::Short) {
+                result.Fault=Error::InvalidConfiguration;return true;
+            }
+        }
+        if(!isfinite(voltage) || fabs(voltage)>FLT_MAX || fabs(current)>FLT_MAX) {
+            result.Fault=Error::NumericOverflow;return true;
+        }
+        _internalVoltage=voltage;_internalTimeMs=now;
+        result.Mode=r.offMode==OutputOffMode::Zero?Regulation::CV:Regulation::Off;
+        result.Voltage=voltage==0?0:float(voltage);result.Current=current==0?0:float(current);
+        if(fabs(voltage)>r.voltageRange) result.Flags|=VoltageOverrange;
+        if(fabs(current)>r.currentRange) result.Flags|=CurrentOverrange;
+        return true;
+    }
+    double u=r.voltage,i=-injection;Regulation mode=Regulation::CV;
     const double sign=r.voltage>0?1:r.voltage<0?-1:0;
     if(_settings.load==LoadType::Diode) {
         if(r.voltageMode) {
-            i=DiodeCurrent(u);
+            i=DiodeCurrent(u)-injection;
             if(fabs(i)>r.compliance) {
-                i=sign*r.compliance;u=DiodeVoltage(i);mode=Regulation::CC;
+                i=copysign(r.compliance,i);u=DiodeVoltage(i+injection);mode=Regulation::CC;
             }
         } else {
             i=r.voltage;mode=Regulation::CC;
-            const double boundary=sign*r.compliance;
-            const double available=DiodeCurrent(boundary);
-            // Compare at the voltage limit before taking the inverse: requested
-            // reverse currents at/below -Is cannot be reached without breakdown.
-            if((i>0 && i>available) || (i<0 && i<=available)) {
-                u=boundary;i=available;mode=Regulation::CV;
-            } else u=DiodeVoltage(i);
+            const double minimum=DiodeCurrent(-r.compliance)-injection;
+            const double maximum=DiodeCurrent(r.compliance)-injection;
+            if(i<minimum) {u=-r.compliance;i=minimum;mode=Regulation::CV;}
+            else if(i>maximum) {u=r.compliance;i=maximum;mode=Regulation::CV;}
+            else u=DiodeVoltage(i+injection);
         }
     }
     else if(!r.voltageMode) {
         i=r.voltage;u=0;mode=Regulation::CC;
-        if(_settings.load==LoadType::Open) {u=sign*r.compliance;i=0;mode=Regulation::CV;}
+        if(_settings.load==LoadType::Open) {u=(i+injection)==0?0:copysign(r.compliance,i+injection);i=-injection;mode=Regulation::CV;}
         else if(_settings.load==LoadType::Resistor) {
-            u=i*_settings.resistance;
-            if(fabs(u)>r.compliance) {u=sign*r.compliance;i=u/_settings.resistance;mode=Regulation::CV;}
+            u=(i+injection)*_settings.resistance;
+            if(fabs(u)>r.compliance) {u=copysign(r.compliance,u);i=u/_settings.resistance-injection;mode=Regulation::CV;}
         }
     }
     else if(_settings.load==LoadType::Short) {u=0;i=sign*r.compliance;mode=sign?Regulation::CC:Regulation::CV;}
     else if(_settings.load==LoadType::Resistor) {
-        i=u/_settings.resistance;
+        i=u/_settings.resistance-injection;
         // Compare at the precision of the float setpoint (equality remains CV).
-        if(fabs(i)>r.compliance && fabs(i)-r.compliance>r.compliance*FLT_EPSILON) {i=sign*r.compliance;u=i*_settings.resistance;mode=Regulation::CC;}
+        if(fabs(i)>r.compliance && fabs(i)-r.compliance>r.compliance*FLT_EPSILON) {i=copysign(r.compliance,i);u=(i+injection)*_settings.resistance;mode=Regulation::CC;}
     }
+    if(u==0) u=0;
+    if(i==0) i=0; // Avoid displaying negative zero for zero external injection.
+    const double internalVoltage=u; // Electrical state is independent of ADC noise.
     // Measurement noise follows the ideal source/compliance model. Zero stays zero.
     u*=NoiseFactor(now,0xa511e9b3u);
     i*=NoiseFactor(now,0x63d83595u);
     if(!isfinite(u) || !isfinite(i) || fabs(u)>FLT_MAX || fabs(i)>FLT_MAX || fabs(u*i)>FLT_MAX) {
         result.Fault=Error::NumericOverflow;return true;
     }
+    _internalVoltage=internalVoltage;_internalTimeMs=now;
     result=MakeMeasurement(now,static_cast<float>(u),static_cast<float>(i));
     result.Mode=mode;result.Flags=OutputOn;
     if(fabsf(result.Voltage)>r.voltageRange) result.Flags|=VoltageOverrange;

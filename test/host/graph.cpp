@@ -1481,18 +1481,16 @@ int main()
     simulated.SetVoltageSourceValue(5);simulated.SetCurrentLimitValue(0.02f);simulated.ExecuteAt(100);
     SimulationPage simulation(0,0,800,480);simulation.SetSystem(&simulated);simulation.SetOnBack(Back);simulation.SetOnHome(Home);
     simulation.Open();simulation.Draw();
-    assert(!simulation.GetChild(10)->IsEnabled()); // active voltage range
-    assert(!simulation.GetChild(14)->IsEnabled()); // active 100 mA range
-    Tap(simulation,simulation.GetChild(11));assert(!simulated.IsVoltageRangeAvailable(VoltageRange::Range30V));
+    assert(simulation.GetChild(10)->IsEnabled()); // diode load; range controls were removed
     Tap(simulation,simulation.GetChild(4));simulated.ExecuteAt(101);Near(simulated.GetCurrent(),0);
     Tap(simulation,simulation.GetChild(5));simulated.ExecuteAt(102);assert(fabs(simulated.GetCurrent()-0.02)<0.00000201);assert(simulated.GetMeasurement().Mode==Hardware::Regulation::CC);
-    Tap(simulation,simulation.GetChild(16));assert(simulated.GetSimulationSettings().load==Hardware::LoadType::Diode);
+    Tap(simulation,simulation.GetChild(10));assert(simulated.GetSimulationSettings().load==Hardware::LoadType::Diode);
     simulation.Draw();assert(!simulation.GetChild(6)->IsEnabled());
     simulated.SetVoltageSourceValue(.7f);simulated.ExecuteAt(103);
     assert(simulated.GetCurrent()>.005f && simulated.GetCurrent()<.02f);
     Tap(simulation,simulation.GetChild(3));Tap(simulation,simulation.GetChild(8)); // kOhm editor
-    Tap(simulation,simulation.GetChild(6));assert(simulation.GetChild(17)->IsVisible());
-    auto* resistanceEditor=static_cast<Panel*>(simulation.GetChild(17));
+    Tap(simulation,simulation.GetChild(6));assert(simulation.GetChild(11)->IsVisible());
+    auto* resistanceEditor=static_cast<Panel*>(simulation.GetChild(11));
     auto* zero=resistanceEditor->GetChild(0);Tap(*resistanceEditor,zero);Tap(*resistanceEditor,resistanceEditor->GetChild(15));
     assert(resistanceEditor->IsVisible()); // zero rejected
     Tap(*resistanceEditor,resistanceEditor->GetChild(14));Tap(*resistanceEditor,resistanceEditor->GetChild(2));
@@ -1715,6 +1713,25 @@ int main()
             }
             sweepView.TouchStart(400,220);sweepView.TouchMove(440,240);sweepView.TouchEnd(440,240);
         }
+    }
+    // OUTPUT OFF never blanks SOURCE or MEASURE readbacks; editors stay enabled.
+    {
+        SystemClass off;off.SetSimulationEnabled(true);off.SetVoltageSourceValue(3);off.SetCurrentLimitValue(.01f);
+        VoltageSourcePanel voltage(0,0,800,240);voltage.SetSystem(&off);
+        CurrentSourcePanel current(0,0,800,240);current.SetSystem(&off);
+        off.SetOutputOn(false);
+        for(auto mode : {OutputOffState::Zero,OutputOffState::ZHigh,OutputOffState::RelayOff}) {
+            off.SetOutputOffState(mode);off.ExecuteAt(100+unsigned(mode)*100);
+            assert(off.GetMeasurement().HasValidPair());
+            texts.clear();voltage.Draw();assert(std::find(texts.begin(),texts.end(),"---")==texts.end());
+            texts.clear();current.Draw();assert(std::find(texts.begin(),texts.end(),"---")==texts.end());
+            assert(voltage.GetSourceButton().IsEnabled() && voltage.GetLimitButton().IsEnabled());
+            assert(current.GetSourceButton().IsEnabled() && current.GetLimitButton().IsEnabled());
+            Near(off.GetVoltageSourceValue(),3);Near(off.GetCurrentLimitValue(),.01);
+        }
+        // Missing hardware still has no valid data; do not hide genuine errors.
+        off.SetSimulationEnabled(false);
+        texts.clear();voltage.Draw();assert(std::find(texts.begin(),texts.end(),"---")!=texts.end());
     }
     puts("PASS: zero-copy ring views, 50-sample page cache/expiry, timestamp axes, autoscale, manual values, pinch zoom/release/cancellation, zoom/pan, I-V, envelope/gaps, clipping, cursor, tabs, clear/remove, graph route, histogram bins/scaling/modals/routes, reading table hold/index/preview/routes, BACK/HOME, output preserved");
 }

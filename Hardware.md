@@ -1,10 +1,10 @@
 # A-SMU – Hardwareübersicht
 
-Stand: 20.11.2026
+Stand: 04.12.2026
 
 ## Aktueller Aufbau und Entwicklungsweg
 
-Zuerst wird die gesamte GUI auf dem Raspberry Pi Pico mit echtem Display und Touch fertiggestellt. Die SMU-Elektronik wird durch einen Hardware-Simulationslayer ersetzt. Danach folgt die Anbindung der realen SMU-Hardware.
+Zuerst wird die gesamte GUI auf dem Raspberry Pi Pico 2 mit echtem Display und Touch fertiggestellt. Die SMU-Elektronik wird durch einen Hardware-Simulationslayer ersetzt. Danach folgt die Anbindung der realen SMU-Hardware.
 
 Zielarchitektur: **GUI ↔ SystemClass ↔ Hardware-Schnittstelle ↔ Simulation / reale SMU-Hardware**.
 
@@ -17,7 +17,7 @@ Zielarchitektur: **GUI ↔ SystemClass ↔ Hardware-Schnittstelle ↔ Simulation
 | Komponente | Festlegung | Beleg / Status |
 |---|---|---|
 | Output-Bedienung | Frontplattentaster mit LED für Output ON/OFF | Nutzerfestlegung 19.11.2026; konkreter Typ, Anschluss und LED-Ansteuerung noch offen |
-| Mikrocontrollerboard | Raspberry Pi Pico, RP2040 | Nutzerfestlegung; PlatformIO-Target `pico` |
+| Mikrocontrollerboard | Raspberry Pi Pico 2, RP2350, 150 MHz | Nutzerfestlegung 04.12.2026; PlatformIO-Environment `pico2`, Board `rpipico2` |
 | Displaymodul | Riverdi **RVT50UQFNWC03 V2** | Vom Nutzer am 19.11.2026 angegebene Bezeichnung; ersetzt die ältere Schreibweise ohne `U` im Backlog |
 | Grafik / Touch | EVE-Anbindung des Displaymoduls | Bestehender EVE-Treiber; genaue Controller- und Touch-Ausführung nicht zusätzlich aus der Modellnummer abgeleitet |
 | GUI-Auflösung | 800 × 480 | Aktuelles GUI-Layout und `EVE_RVT50`-Buildkonfiguration |
@@ -228,3 +228,20 @@ Host-Test `run_multicore.cmd`: echtes Producer-/Consumer-Threadpaar mit Mutex-Te
 Nach PlatformIO-Upload seriell auf `Core 1 acquisition ready` achten; Main/Graph/Histogramm/Tabelle, schnelle Sollwertwechsel, SIM OFF/ON und CLEAR bei laufender Darstellung testen. Bei NPLC 0.01 auf ACQ OVERRUN achten. Keine Übertragung auf das Gerät durch den Agenten durchgeführt.
 
 Verifikation abgeschlossen: alle acht Host-Testgruppen (Multicore, Acquisition, Beeper, Hardware, Statistik, Graph, Menünavigation, Strombereiche) erfolgreich. ELF enthält `setup1`, `loop1`, `multicore_launch_core1_with_stack` sowie weiterhin `_printf_float`. Der Hardwaretest auf dem Pico bleibt erforderlich; es wurde nichts hochgeladen.
+
+
+## Pico 2: GPIO-Eingangspuffer - 04.12.2026
+
+Auf Nutzerwunsch werden Eingangspuffer an reinen Ausgaengen deaktiviert: GP9
+(Beeper), GP14/15 (SPI1 CLK/MOSI), GP17/20 (Display CS/PDN), GP22/28
+(W5500 CS/Reset). Die laut Schaltplan freien GP7/27 werden ebenfalls behandelt,
+ohne Richtung, Pegel oder Pull-Widerstaende zu aendern. MISO, I2C, reservierte
+Eingaenge und interne Board-Pins bleiben unveraendert.
+
+Arduino-Pico aktiviert den Eingangspuffer bei digitalWrite erneut. Deshalb
+ruft GpioInputPolicy.cpp zuerst die originale __digitalWrite-Implementierung
+auf und deaktiviert danach den Eingangspuffer ausschliesslich an den bekannten
+reinen GPIO-Ausgaengen, sofern diese als Ausgang konfiguriert sind. SPI CLK/MOSI
+werden nach der Displayinitialisierung behandelt. Neue Treiber mit pinMode,
+gpio_set_function oder SPI.begin muessen diese Einstellung erneut anwenden.
+Die Massnahme ist auf das Pico-2-Board begrenzt.
